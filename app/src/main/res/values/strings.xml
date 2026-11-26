@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">Teendők</string>
+    <string name="menu_save">Mentés</string>
+    <string name="menu_restore">Visszaállítás</string>
+    <string name="menu_about">Névjegy</string>
+    <string name="menu_settings">Beállítások</string>
+    <string name="menu_remove_completed">Teljesített feladatok törlése</string>
+    <string name="menu_qr">Beállítások QR-ból</string>
+    <string name="menu_show_qr">Beállítások QR</string>
+    <string name="qr_unavailable">A QR-kód nem készíthető el</string>
+    <string name="close">Bezárás</string>
+    <string name="scan_prompt">Olvasd be a QR-kódot</string>
+    <string name="auth_token">Auth token</string>
+    <string name="action_add">Új feladat</string>
+    <string name="hint_new_task">Új feladat</string>
+    <string name="empty_list">Nincs még feladat</string>
+    <string name="ws_url">WebSocket URL</string>
+    <string name="ws_url_placeholder">ws://192.168.1.10:8080</string>
+    <string name="show_completed">Teljesített feladatok megjelenítése</string>
+    <string name="theme">Téma</string>
+    <string name="theme_system">Rendszer</string>
+    <string name="theme_light">Világos</string>
+    <string name="theme_dark">Sötét</string>
+    <string name="back">Vissza</string>
+    <string name="menu">Menü</string>
+    <string name="delete">Törlés</string>
+    <string name="connected">Kapcsolódva</string>
+    <string name="disconnected">Nincs kapcsolat</string>
+    <string name="about_description">Egyszerű, valós idejű teendőlista Material 3 felülettel, helyi mentéssel és WebSocket szinkronizációval.</string>
+    <string name="about_version">Verzió: %1$s</string>
+    <string name="about_developer">Fejlesztő: példa@pelda.hu</string>
+</resources>

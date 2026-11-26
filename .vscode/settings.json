@@ -1,0 +1,9 @@
+{
+    "android.sdkPath": "/home/crown/android-sdk",
+    "android.ndkPath": "",
+    "editor.formatOnSave": true,
+    "files.associations": {
+        "*.gradle": "groovy"
+    },
+    "kotlin.console.completion": true
+}

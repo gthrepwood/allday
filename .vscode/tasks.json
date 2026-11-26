@@ -1,0 +1,36 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "assembleDebug",
+            "type": "shell",
+            "command": "./gradlew :app:assembleDebug",
+            "problemMatcher": ["$gradle"],
+            "group": "build",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            }
+        },
+        {
+            "label": "installDebug",
+            "type": "shell",
+            "command": "./gradlew :app:installDebug",
+            "problemMatcher": ["$gradle"],
+            "group": "build",
+            "dependsOn": ["assembleDebug"],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            }
+        },
+        {
+            "label": "clean",
+            "type": "shell",
+            "command": "./gradlew clean",
+            "problemMatcher": ["$gradle"],
+            "group": "build",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            }
+        }
+    ]
+}

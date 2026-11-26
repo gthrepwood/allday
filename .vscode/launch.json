@@ -1,0 +1,26 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug Android App",
+            "type": "android",
+            "request": "launch",
+            "projectRoot": "${workspaceFolder}",
+            "appSrcRoot": "${workspaceFolder}/app/src/main",
+            "apkFile": "${workspaceFolder}/app/build/outputs/apk/debug/app-debug.apk",
+            "buildVariant": "debug",
+            "installApp": true,
+            "startApp": true,
+            "mainActivity": "com.example.todo.MainActivity",
+            "packageName": "com.example.todo"
+        },
+        {
+            "name": "Attach to Android Process",
+            "type": "android",
+            "request": "attach",
+            "projectRoot": "${workspaceFolder}",
+            "appSrcRoot": "${workspaceFolder}/app/src/main",
+            "packageName": "com.example.todo"
+        }
+    ]
+}

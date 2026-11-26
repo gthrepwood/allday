@@ -1,0 +1,127 @@
+package com.example.todo.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.example.todo.R
+import com.example.todo.TodoUiState
+import com.example.todo.TodoViewModel
+import com.example.todo.data.Json
+import com.example.todo.data.Settings
+import com.example.todo.data.Todo
+import com.example.todo.ui.theme.TodoTheme
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.launch
+
+@Composable
+fun TodoApp(viewModel: TodoViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    TodoTheme(themeMode = settings.theme) {
+        val navController = rememberNavController()
+        val drawerState = rememberDrawerState(DrawerValue.Closed)
+        val scope = rememberCoroutineScope()
+        val context = LocalContext.current
+        var showQr by remember { mutableStateOf(false) }
+
+        val exportLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json")
+        ) { uri ->
+            uri?.let {
+                context.contentResolver.openOutputStream(it)?.use { out ->
+                    out.write(viewModel.exportJson().toByteArray())
+                }
+            }
+        }
+        val importLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            uri?.let {
+                context.contentResolver.openInputStream(it)?.use { input ->
+                    viewModel.replaceAll(Json.importTodos(input.bufferedReader().readText()))
+                }
+            }
+        }
+        val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+            result.contents?.let(viewModel::applyQr)
+        }
+
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                AppDrawer(
+                    onSave = {
+                        scope.launch { drawerState.close() }
+                        exportLauncher.launch("teendok.json")
+                    },
+                    onRestore = {
+                        scope.launch { drawerState.close() }
+                        importLauncher.launch(arrayOf("application/json", "*/*"))
+                    },
+                    onScanQr = {
+                        scope.launch { drawerState.close() }
+                        scanLauncher.launch(
+                            ScanOptions()
+                                .setPrompt(context.getString(R.string.scan_prompt))
+                                .setBeepEnabled(false)
+                                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                        )
+                    },
+                    onShowQr = {
+                        scope.launch { drawerState.close() }
+                        showQr = true
+                    },
+                    onRemoveCompleted = {
+                        scope.launch { drawerState.close() }
+                        viewModel.removeCompleted()
+                    },
+                    onAbout = {
+                        scope.launch { drawerState.close(); navController.navigate("about") }
+                    },
+                    onSettings = {
+                        scope.launch { drawerState.close(); navController.navigate("settings") }
+                    }
+                )
+            }
+        ) {
+            NavHost(navController, startDestination = "list") {
+                composable("list") {
+                    val onAdd = remember(viewModel) { { text: String -> viewModel.add(text) } }
+                    val onToggle = remember(viewModel) { { todo: Todo -> viewModel.toggle(todo) } }
+                    val onDelete = remember(viewModel) { { id: String -> viewModel.delete(id) } }
+                    TodoListScreen(
+                        state = state,
+                        onMenu = { scope.launch { drawerState.open() } },
+                        onAdd = onAdd,
+                        onToggle = onToggle,
+                        onDelete = onDelete
+                    )
+                }
+                composable("settings") {
+                    SettingsScreen(settings, { navController.popBackStack() }, viewModel::updateSettings)
+                }
+                composable("about") {
+                    AboutScreen { navController.popBackStack() }
+                }
+            }
+        }
+
+        if (showQr) {
+            SettingsQrDialog(settings) { showQr = false }
+        }
+    }
+}
