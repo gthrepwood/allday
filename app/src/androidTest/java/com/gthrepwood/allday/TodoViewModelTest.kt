@@ -1,0 +1,62 @@
+package com.gthrepwood.allday
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.gthrepwood.allday.data.AppDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class TodoViewModelTest {
+
+    private lateinit var app: Application
+    private lateinit var viewModel: TodoViewModel
+
+    @Before
+    fun setup() = runBlocking {
+        app = ApplicationProvider.getApplicationContext()
+        withContext(Dispatchers.IO) {
+            AppDatabase.get(app).todoDao().clear()
+            app.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+        viewModel = TodoViewModel(app)
+    }
+
+    @After
+    fun teardown() = runBlocking {
+        withContext(Dispatchers.IO) { AppDatabase.get(app).todoDao().clear() }
+    }
+
+    @Test
+    fun add_appearsInState() = runBlocking {
+        viewModel.add("Feladat")
+        val state = viewModel.state.first { it.todos.isNotEmpty() }
+        assertEquals("Feladat", state.todos.single().text)
+    }
+
+    @Test
+    fun toggle_marksDone() = runBlocking {
+        viewModel.add("Feladat")
+        val added = viewModel.state.first { it.todos.isNotEmpty() }.todos.single()
+        viewModel.toggle(added)
+        assertTrue(viewModel.state.first { it.todos.single().done }.todos.single().done)
+    }
+
+    @Test
+    fun delete_removesItem() = runBlocking {
+        viewModel.add("Feladat")
+        val added = viewModel.state.first { it.todos.isNotEmpty() }.todos.single()
+        viewModel.delete(added.id)
+        assertTrue(viewModel.state.first { it.todos.isEmpty() }.todos.isEmpty())
+    }
+}

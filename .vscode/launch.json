@@ -2,6 +2,20 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "Build & Launch",
+            "type": "android",
+            "request": "launch",
+            "projectRoot": "${workspaceFolder}",
+            "appSrcRoot": "${workspaceFolder}/app/src/main",
+            "apkFile": "${workspaceFolder}/app/build/outputs/apk/debug/app-debug.apk",
+            "buildVariant": "debug",
+            "installApp": false,
+            "startApp": true,
+            "mainActivity": "com.gthrepwood.allday.MainActivity",
+            "packageName": "com.gthrepwood.allday",
+            "preLaunchTask": "installDebug"
+        },
+        {
             "name": "Debug Android App",
             "type": "android",
             "request": "launch",
@@ -11,8 +25,22 @@
             "buildVariant": "debug",
             "installApp": true,
             "startApp": true,
-            "mainActivity": "com.example.todo.MainActivity",
-            "packageName": "com.example.todo"
+            "mainActivity": "com.gthrepwood.allday.MainActivity",
+            "packageName": "com.gthrepwood.allday"
+        },
+        {
+            "name": "Run in Emulator",
+            "type": "android",
+            "request": "launch",
+            "projectRoot": "${workspaceFolder}",
+            "appSrcRoot": "${workspaceFolder}/app/src/main",
+            "apkFile": "${workspaceFolder}/app/build/outputs/apk/debug/app-debug.apk",
+            "buildVariant": "debug",
+            "installApp": true,
+            "startApp": true,
+            "mainActivity": "com.gthrepwood.allday.MainActivity",
+            "packageName": "com.gthrepwood.allday",
+            "preLaunchTask": "startEmulator"
         },
         {
             "name": "Attach to Android Process",
@@ -20,7 +48,7 @@
             "request": "attach",
             "projectRoot": "${workspaceFolder}",
             "appSrcRoot": "${workspaceFolder}/app/src/main",
-            "packageName": "com.example.todo"
+            "packageName": "com.gthrepwood.allday"
         }
     ]
 }

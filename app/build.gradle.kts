@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.todo"
+    namespace = "com.gthrepwood.allday"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.todo"
+        applicationId = "com.gthrepwood.allday"
         minSdk = 26
         targetSdk = 34
         versionCode = 1

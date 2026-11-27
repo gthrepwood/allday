@@ -34,5 +34,3 @@ A kapcsolódáskor (`WebSocketClient.connect`) a whitespace karakterek törlődn
 ```
 APK: `app/build/outputs/apk/debug/app-debug.apk`
 
-## Minta QR / WebSocket JSON
-Lásd a `samples/` mappát.

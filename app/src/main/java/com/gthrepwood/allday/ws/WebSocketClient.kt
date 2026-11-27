@@ -1,0 +1,102 @@
+package com.gthrepwood.allday.ws
+
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+
+/** One change event from api_collection's /getDatastoreWS stream. */
+data class ApiEvent(
+    val action: String,
+    val datastore: String,
+    val key: String,
+    val value: String,
+    val id: String
+) {
+    companion object {
+        fun fromJson(raw: String): ApiEvent {
+            val o = JSONObject(raw)
+            return ApiEvent(
+                action = o.optString("action"),
+                datastore = o.optString("datastore"),
+                key = o.optString("key"),
+                value = o.optString("value"),
+                id = o.optString("id")
+            )
+        }
+    }
+}
+
+/** Builds the api_collection WebSocket URL (ws(s)://host/getDatastoreWS?token=...) from a base ws/http URL. */
+fun apiCollectionWsUrl(url: String, token: String): String? {
+    val u = url.replace(Regex("\\s+"), "").trimEnd('/')
+    val base = when {
+        u.startsWith("ws://") -> u
+        u.startsWith("wss://") -> u
+        u.startsWith("http://") -> "ws://" + u.removePrefix("http://")
+        u.startsWith("https://") -> "wss://" + u.removePrefix("https://")
+        else -> return null
+    }
+    return "$base/getDatastoreWS?token=$token"
+}
+
+/** Minimal OkHttp WebSocket client for the api_collection change stream. */
+class WebSocketClient(private val scope: CoroutineScope) {
+    private val client = OkHttpClient()
+    private var ws: WebSocket? = null
+
+    private val _connected = MutableStateFlow(false)
+    val connected: StateFlow<Boolean> = _connected
+
+    private val _events = MutableSharedFlow<ApiEvent>(extraBufferCapacity = 32)
+    val events: SharedFlow<ApiEvent> = _events
+
+    fun connect(url: String) {
+        disconnect()
+        Log.d(TAG, "connecting to $url")
+        val request = Request.Builder().url(url).build()
+        ws = client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                _connected.value = true
+                Log.d(TAG, "connected to $url")
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                runCatching { ApiEvent.fromJson(text) }
+                    .onSuccess { event ->
+                        Log.d(TAG, "change: action=${event.action} datastore=${event.datastore} key=${event.key} value=${event.value}")
+                        scope.launch { _events.emit(event) }
+                    }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                _connected.value = false
+                Log.w(TAG, "connection failed to $url: ${t.message}")
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                _connected.value = false
+                Log.d(TAG, "closed: $code $reason")
+            }
+        })
+    }
+
+    fun disconnect() {
+        ws?.cancel()
+        ws = null
+        _connected.value = false
+    }
+
+    private companion object {
+        const val TAG = "ApiWS"
+    }
+}

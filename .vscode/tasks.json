@@ -23,6 +23,32 @@
             }
         },
         {
+            "label": "startEmulator",
+            "type": "shell",
+            "command": "for device in $(/home/crown/android-sdk/platform-tools/adb devices | awk '/^emulator-[0-9]+[[:space:]]+device$/{print $1}'); do if [ \"$(/home/crown/android-sdk/platform-tools/adb -s \"$device\" emu avd name | head -n 1 | tr -d '\\r')\" = \"todo_emulator\" ]; then echo \"INFO | Successfully reusing todo_emulator on $device\"; exit 0; fi; done; exec /home/crown/android-sdk/emulator/emulator -avd todo_emulator -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect",
+            "isBackground": true,
+            "problemMatcher": [
+                {
+                    "owner": "custom",
+                    "pattern": [
+                        {
+                            "regexp": "^(.*)$",
+                            "file": 1,
+                            "message": 1
+                        }
+                    ],
+                    "background": {
+                        "activeOnStart": true,
+                        "beginsPattern": "^(Starting|INFO|emulator:)",
+                        "endsPattern": ".*(Advertising in:|Boot completed|boot completed|Successfully|emulator: got adb).*"
+                    }
+                }
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            }
+        },
+        {
             "label": "clean",
             "type": "shell",
             "command": "./gradlew clean",

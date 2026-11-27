@@ -1,6 +1,0 @@
-[
-  { "id": "3f1c2a0e-1111-4a5b-8c0d-000000000001", "text": "Vásárlás", "done": false, "action": "add" },
-  { "id": "3f1c2a0e-1111-4a5b-8c0d-000000000002", "text": "Jegy lefoglalása", "done": false, "action": "add" },
-  { "id": "3f1c2a0e-1111-4a5b-8c0d-000000000001", "text": "Vásárlás", "done": true, "action": "update" },
-  { "id": "3f1c2a0e-1111-4a5b-8c0d-000000000002", "text": "", "done": false, "action": "delete" }
-]
