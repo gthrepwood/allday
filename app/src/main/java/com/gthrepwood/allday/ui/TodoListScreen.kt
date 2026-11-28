@@ -21,8 +21,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -189,10 +187,7 @@ private fun AddRow(
         }
     }
     Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(8.dp)
-            .verticalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         TextField(
@@ -421,7 +416,7 @@ private fun TodoRow(todo: Todo, settings: Settings, categories: List<TodoCategor
         AddRow(
             settings = settings,
             categories = categories,
-            onAdd = { _, _, _, _, -> Unit },
+            onAdd = { _, _, _, _ -> Unit },
             onCancel = { showEdit = false },
             editing = todo,
             onEdit = { t, text, notes, emoji, color -> onEdit(t, text, notes, emoji, color); showEdit = false }
