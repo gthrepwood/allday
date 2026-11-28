@@ -35,6 +35,7 @@
     <string name="language_device_default">Device default</string>
     <string name="language_en">English</string>
     <string name="language_hu">Magyar</string>
+    <string name="language_zh">简体中文</string>
     <string name="back">Back</string>
     <string name="menu">Menu</string>
     <string name="delete">Delete</string>

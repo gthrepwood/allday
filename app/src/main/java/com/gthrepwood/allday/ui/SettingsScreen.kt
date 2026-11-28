@@ -139,6 +139,7 @@ fun SettingsScreen(
                 LanguageChip(LocaleMode.DEVICE_DEFAULT, settings.locale, R.string.language_device_default, onUpdate)
                 LanguageChip(LocaleMode.EN, settings.locale, R.string.language_en, onUpdate)
                 LanguageChip(LocaleMode.HU, settings.locale, R.string.language_hu, onUpdate)
+                LanguageChip(LocaleMode.ZH, settings.locale, R.string.language_zh, onUpdate)
             }
 
             Text(stringResource(R.string.todo_category), style = MaterialTheme.typography.titleMedium)

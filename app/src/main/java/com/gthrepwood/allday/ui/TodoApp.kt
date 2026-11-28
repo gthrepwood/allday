@@ -47,6 +47,7 @@ fun TodoApp(viewModel: TodoViewModel) {
                 LocaleMode.DEVICE_DEFAULT -> Locale.getDefault()
                 LocaleMode.EN -> Locale("en", "")
                 LocaleMode.HU -> Locale("hu", "")
+                LocaleMode.ZH -> Locale("zh", "")
             }
             if (activity.resources.configuration.locale.language != target.language) {
                 activity.applyLocale(settings.locale)
