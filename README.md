@@ -1,39 +1,38 @@
 # TodoApp
 
-Anyag 3 (Material You) teendőlista Androidra (Kotlin + Jetpack Compose).
+A Material You 3 todo list for Android (Kotlin + Jetpack Compose).
 
-## Funkciók
-- Teendők hozzáadása, teljesítése (áthúzott szöveg), törlése (swipe).
-- Azonnali helyi mentés Room adatbázisba (újraindítás után visszaáll).
-- WebSocket szinkronizáció (OkHttp) a Beállításokban megadott hoston.
-- Beállítások QR-ból: kamera + QR beolvasás, `wsUrl`, `loginName` és `password` beállítása.
-- Mentés / Visszaállítás JSON fájlba (Storage Access Framework).
-- Dinamikus színek (Android 12+), világos/sötét/rendszer téma.
+## Features
+- Add, complete (with strikethrough text), and delete todos (swipe).
+- Instantly save locally to a Room database (restored after restart).
+- WebSocket synchronization (OkHttp) with the host specified in Settings.
+- Settings from a QR code: camera + QR scanning, configure `wsUrl`, `loginName`, and `password`.
+- Save / restore JSON files using the Storage Access Framework.
+- Dynamic colors (Android 12+), light/dark/system theme.
 
-## QR-kód formátum
-A `Beállítások QR-ból` menüpont a kamera képéről beolvasott QR tartalmat dolgozza fel
-(`TodoViewModel.applyQr`). A várt formátum egy JSON objektum:
+## QR Code Format
+The `Settings from QR` menu item processes the QR content scanned from the camera image
+(`TodoViewModel.applyQr`). The expected format is a JSON object:
 
 ```json
 { "wsUrl": "ws://192.168.1.10:8080", "loginName": "myapp", "password": "my-secret-password" }
 ```
 
-- `wsUrl` (szöveg) → WebSocket URL.
-- `loginName` (szöveg, opcionális) → bejelentkezési név.
-- `password` (szöveg, opcionális) → jelszó.
+- `wsUrl` (text) → WebSocket URL.
+- `loginName` (text, optional) → login name.
+- `password` (text, optional) → password.
 
-Ha a beolvasott tartalom nem érvényes JSON, a teljes szöveg `wsUrl`-ként kerül
-beállításra, a bejelentkezési adatok változatlanok maradnak.
+If the scanned content is not valid JSON, the entire text is set as `wsUrl`, while the
+login information remains unchanged.
 
-A kapcsolódáskor (`WebSocketClient.connect`) a whitespace karakterek törlődnek, és
-`http://` → `ws://`, `https://` → `wss://` alakra normalizálódik. A barrier token a
-`/login` végponton (`loginName` + `password`) keresztül származik, és a
-`getDatastoreWS?token=<AccesToken>` query paraméterben, illetve
-`Authorization: Bearer <token>` fejlécben kerül elküldésre.
+When connecting (`WebSocketClient.connect`), whitespace characters are removed, and
+`http://` is normalized to `ws://` and `https://` to `wss://`. The barrier token is
+obtained through the `/login` endpoint (`loginName` + `password`) and is sent in the
+`getDatastoreWS?token=<AccesToken>` query parameter or in the
+`Authorization: Bearer <token>` header.
 
 ## Build
 ```bash
-./build.sh          # vagy: ./gradlew :app:assembleDebug
+./build.sh              # or: ./gradlew :app:assembleDebug
 ```
 APK: `app/build/outputs/apk/debug/app-debug.apk`
-
