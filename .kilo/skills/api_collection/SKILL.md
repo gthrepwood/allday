@@ -1,3 +1,8 @@
+---
+name: api_collection
+description: How to use the api_collection Go project programmatically (auth, datastore, apisix services and the HTTP handler) and from another application via its HTTP endpoints, authentication, and WebSocket stream.
+---
+
 # Skill: Using api_collection Services and Endpoints
 
 This skill explains how to use the `api_collection` Go project:
@@ -189,7 +194,7 @@ Package: `api_collection/internal/httpapi`
 
 ### Construct
 ```go
-handler := httpapi.NewHandler(authenticator auth.Authenticator, adminToken string, datastore datastore.Datastore, settingsFile string) http.Handler
+handler := httpapi.NewHandler(authenticator auth.Authenticator, adminToken string, datastore datastore.Datastore, settingsFile string, version string) http.Handler
 ```
 
 ### Endpoints Summary
@@ -197,23 +202,24 @@ handler := httpapi.NewHandler(authenticator auth.Authenticator, adminToken strin
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | `GET` | `/time` | No | Current UTC time |
-| `POST` | `/login` | No | Returns bearer token (`AccesToken`) |
+| `POST` | `/login` | No | Returns bearer token (`AccesToken`) and server `Version` |
 | `POST` | `/newuser` | Admin token | Create an account |
 | `GET` | `/whoami` | Bearer | Return logged-in username |
 | `GET` | `/docs` | No | Swagger UI |
 | `GET` | `/openapi.json` | No | OpenAPI 3.0 spec |
 | `GET` | `/getdefaults` | No | Return the embedded defaults file `data/default/<topic>/common.json` for the `topic` query parameter |
 | `POST` | `/addkey` | Bearer | Store key/value (returns count) |
-| `DELETE` | `/delete` | Bearer | Remove key (returns deleted count) |
+| `DELETE` | `/delete` | Bearer | Remove records by `key` (returns deleted count) or by `id` when `id` is supplied |
 | `PATCH` | `/update` | Bearer | Update a key's value (returns updated count) |
 | `GET` | `/get` | Bearer | Return values for key |
-| `GET` | `/getDatastore` | Bearer | Return all records + rules |
-| `GET` | `/keysInDatastore` | Bearer | Return unique keys |
-| `POST` | `/setupDatastore` | Bearer | Configure uniqueness rules |
-| `GET` | `/setupDatastore` | Bearer | Return configured rules |
-| `GET` | `/getDatastoreWS` | Bearer | WebSocket stream of add/delete events |
+| `GET` | `/getdatastore` | Bearer | Return all records + rules |
+| `GET` | `/keysindatastore` | Bearer | Return unique keys |
+| `POST` | `/setupdatastore` | Bearer | Configure uniqueness rules |
+| `GET` | `/setupdatastore` | Bearer | Return configured rules |
+| `GET` | `/getdatastorews` | Bearer | WebSocket stream of add/delete events |
 | `GET` | `/settings` | Bearer | Return current runtime settings |
 | `POST` | `/settings` | Bearer | Update runtime settings (writes to settings file) |
+| `GET` | `/refresh` | Bearer | Force re-read settings from disk and invalidate all caches |
 
 Unsupported methods return `405 Method Not Allowed`.
 
@@ -229,14 +235,15 @@ http.ListenAndServe(":8080", handler)
 
 ## 5. Authentication (External Application)
 
-All datastore endpoints (`/addkey`, `/delete`, `/get`, `/getDatastore`, `/keysInDatastore`, `/setupDatastore`, `/getDatastoreWS`, `/update`) require a **bearer token**.
+All datastore endpoints (`/addkey`, `/delete`, `/get`, `/getdatastore`, `/keysindatastore`, `/setupdatastore`, `/getdatastorews`, `/update`) require a **bearer token**.
 
 ### Token format
-The token is returned by `/login` in the JSON field `AccesToken` (note the spelling):
+The token is returned by `/login` in the JSON field `AccesToken` (note the spelling), along with server `Version`:
 
 ```json
 {
-  "AccesToken": "SLwW22kM9j_W4q98FObz_K35mSMvs2sEqr-0EQyH0Yw"
+  "AccesToken": "SLwW22kM9j_W4q98FObz_K35mSMvs2sEqr-0EQyH0Yw",
+  "Version": "1.0.12"
 }
 ```
 
@@ -252,9 +259,9 @@ Authorization: Bearer <AccesToken>
 AccesToken: <AccesToken>
 ```
 
-**Option C — WebSocket query parameter (for `/getDatastoreWS`):**
+**Option C — WebSocket query parameter (for `/getdatastorews`):**
 ```
-ws://<host>:8080/getDatastoreWS?token=<AccesToken>
+ws://<host>:8080/getdatastorews?token=<AccesToken>
 ```
 
 ### Token reuse
@@ -320,6 +327,15 @@ curl -X DELETE http://localhost:8080/delete \
 ```
 Response: `{"deleted":1}`
 
+Delete a single record by its `id` (supply `id` instead of `key`):
+```sh
+curl -X DELETE http://localhost:8080/delete \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer SLwW22kM9j_W4q98FObz_K35mSMvs2sEqr-0EQyH0Yw' \
+  -d '{"datastore":"myapp","id":"ldCXHVZN5pFlGeW44NBV0w"}'
+```
+Response: `{"deleted":1}`. When `id` is present it takes precedence over `key`.
+
 ---
 
 ## 7. Code Examples
@@ -340,6 +356,7 @@ const baseURL = "http://localhost:8080"
 
 type loginResponse struct {
     AccesToken string `json:"AccesToken"`
+    Version    string `json:"Version"`
 }
 
 func login(username, password string) (string, error) {
@@ -356,6 +373,7 @@ func login(username, password string) (string, error) {
     if err := json.NewDecoder(resp.Body).Decode(&lr); err != nil {
         return "", err
     }
+    fmt.Println("Version:", lr.Version)
     return lr.AccesToken, nil
 }
 
@@ -403,7 +421,9 @@ def login(username, password):
         "password": password,
     })
     resp.raise_for_status()
-    return resp.json()["AccesToken"]
+    data = resp.json()
+    print("Version:", data.get("Version"))
+    return data["AccesToken"]
 
 def add_key(token, datastore, key, value):
     resp = requests.post(f"{BASE_URL}/addkey", json={
@@ -422,10 +442,12 @@ print(add_key(token, "myapp", "color", "blue"))
 ### curl
 ```sh
 # Login
-TOKEN=$(curl -s -X POST http://localhost:8080/login \
+RESPONSE=$(curl -s -X POST http://localhost:8080/login \
   -H 'Content-Type: application/json' \
-  -d '{"loginname":"myapp","password":"my-secret-password"}' | \
-  jq -r '.AccesToken')
+  -d '{"loginname":"myapp","password":"my-secret-password"}')
+TOKEN=$(echo "$RESPONSE" | jq -r '.AccesToken')
+VERSION=$(echo "$RESPONSE" | jq -r '.Version')
+echo "Version: $VERSION"
 
 # Use token
 curl -X POST http://localhost:8080/addkey \
@@ -438,7 +460,7 @@ curl -X POST http://localhost:8080/addkey \
 
 ## 8. WebSocket Change Stream
 
-`GET /getDatastoreWS` pushes JSON events for every add/delete on any datastore. Authenticate via `Authorization: Bearer`, `AccesToken` header, or `token` query parameter.
+`GET /getdatastorews` pushes JSON events for every add/delete on any datastore. Authenticate via `Authorization: Bearer`, `AccesToken` header, or `token` query parameter.
 
 Event format:
 ```json
@@ -452,7 +474,7 @@ import websocket
 import json
 
 ws = websocket.create_connection(
-    "ws://localhost:8080/getDatastoreWS?token=<AccesToken>"
+    "ws://localhost:8080/getdatastorews?token=<AccesToken>"
 )
 event = json.loads(ws.recv())
 print(event)  # {'action': 'add', 'datastore': 'app', 'key': 'color', ...}
@@ -476,6 +498,20 @@ Response: the raw contents of `common.json` served as `application/json`.
 When `POST /settings` results in an actual change, the previous settings file is saved as `<filename>.<currentdatetime>` (e.g. `data/settings.json.20261127-202456`) before the new file is written. If no field actually changes, the file is left untouched and no backup is made.
 
 Both endpoints require bearer token authentication.
+
+`GET /refresh` forces an immediate re-read of `settings.json` from disk and invalidates both the settings cache and the datastore read cache. Use this after externally modifying `settings.json` to pick up changes without restarting the server. Requires bearer token authentication.
+
+Refresh settings and caches:
+
+```sh
+curl 'http://localhost:8080/refresh' \
+  -H 'Authorization: Bearer <access-token>'
+```
+
+Response:
+```json
+{"status":"refreshed"}
+```
 
 Get current settings:
 
@@ -530,9 +566,12 @@ Invalid port returns `400 Bad Request`.
 - `./data/settings.json` — port, admin URL, upstream address, upstream ID, log_requests
 - `./data/secrets.json` — admin key, admin token (gitignored)
 - `./data/logins.json` — user accounts (gitignored)
+- `./data/runtime/access_tokens/` — on-disk token records (gitignored)
+- `./data/runtime/datastores/` — per-datastore JSON files (gitignored)
+- `./VERSION` — version string read at startup (returned by `/login` endpoint)
 - Environment variables: `APISIX_ADMIN_URL`, `APISIX_UPSTREAM_ID`, `APISIX_UPSTREAM_ADDR`, `APISIX_ROUTE_ID`, `APISIX_DOCS_ROUTE_ID`, `APISIX_OPENAPI_ROUTE_ID`, `APISIX_LOGIN_ROUTE_ID`, `APISIX_WHOAMI_ROUTE_ID`, `APISIX_NEWUSER_ROUTE_ID`, `APISIX_ADDKEY_ROUTE_ID`, `APISIX_DELETE_ROUTE_ID`, `APISIX_GET_ROUTE_ID`, `APISIX_GETDATASTORE_ROUTE_ID`, `APISIX_SETUP_DATASTORE_ROUTE_ID`, `APISIX_KEYS_IN_DATASTORE_ROUTE_ID`, `APISIX_GET_DATASTORE_WS_ROUTE_ID`, `APISIX_DATASTORE_LOG_REQUESTS`
 
-The `log_requests` setting (settings.json key or `APISIX_DATASTORE_LOG_REQUESTS` env var) controls request logging. When enabled, the datastore service logs each `AddKey`, `DeleteKey`, `GetKey`, `GetDatastore`, `GetKeys`, and `SetupDatastore` call, and the HTTP handler logs every incoming request with its method, path, and remote address.
+The `log_requests` setting (settings.json key or `APISIX_DATASTORE_LOG_REQUESTS` env var) controls request logging. When enabled, the datastore service logs each `AddKey`, `DeleteKey`, `DeleteID`, `GetKey`, `GetDatastore`, `GetKeys`, and `SetupDatastore` call, and the HTTP handler logs every incoming request with its method, path, and remote address.
 
 ---
 
@@ -548,14 +587,17 @@ go build ./...
 # Run all tests (with race detector)
 go test -race ./...
 
+# Build WebSocket test binary
+go build -o testing/test_websocket testing/test_websocket.go
+
 # Run the server
 go run ./cmd/api-collection
 
 # Run end-to-end tests against a running server
-./testing/run_tests.sh
+./testing/integration_test.sh
 ```
 
-Environment variables for `run_tests.sh`:
+Environment variables for `integration_test.sh`:
 - `API_BASE_URL` — server URL (default `http://localhost:8080`)
 - `API_USERNAME` / `API_PASSWORD` — account credentials
 - `ALLDAY_ADMIN_TOKEN` — admin token for account creation (read from `./data/secrets.json` if unset)

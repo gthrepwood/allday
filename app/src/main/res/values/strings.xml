@@ -18,6 +18,11 @@
     <string name="sort_added_at">By date added</string>
     <string name="action_add">New task</string>
     <string name="hint_new_task">New task</string>
+    <string name="ok">OK</string>
+    <string name="more">More</string>
+    <string name="notes">Notes</string>
+    <string name="emoji">Emoji</string>
+    <string name="color">Color</string>
     <string name="empty_list">No tasks yet</string>
     <string name="ws_url">WebSocket URL</string>
     <string name="ws_url_placeholder">ws://192.168.1.10:8080</string>
@@ -26,6 +31,10 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="language">Language</string>
+    <string name="language_device_default">Device default</string>
+    <string name="language_en">English</string>
+    <string name="language_hu">Magyar</string>
     <string name="back">Back</string>
     <string name="menu">Menu</string>
     <string name="delete">Delete</string>
@@ -36,6 +45,7 @@
     <string name="disconnected">Disconnected</string>
     <string name="about_description">Real-time task list with a Material 3 UI, local storage and WebSocket sync.</string>
     <string name="about_version">Version: %1$s</string>
+    <string name="about_server_version">Server: %1$s</string>
     <string name="about_developer">Developer: gthrepwood@gmail.com</string>
     <string name="todo_category">Todo category</string>
     <string name="todo_category_none">None</string>

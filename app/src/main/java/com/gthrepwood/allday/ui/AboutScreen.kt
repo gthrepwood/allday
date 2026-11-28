@@ -24,7 +24,7 @@ import com.gthrepwood.allday.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(onBack: () -> Unit, serverVersion: String? = null) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -44,6 +44,13 @@ fun AboutScreen(onBack: () -> Unit) {
         ) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium)
+            if (serverVersion != null) {
+                Text(
+                    text = stringResource(R.string.about_server_version, serverVersion),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(stringResource(R.string.about_description), style = MaterialTheme.typography.bodyLarge)
             Text(
                 text = stringResource(R.string.about_developer),

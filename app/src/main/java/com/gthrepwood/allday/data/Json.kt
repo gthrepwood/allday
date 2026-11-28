@@ -23,6 +23,9 @@ object Json {
                     .put("key", t.key)
                     .put("text", t.text)
                     .put("done", t.done)
+                    .put("notes", t.notes)
+                    .put("emoji", t.emoji)
+                    .put("color", t.color)
             )
         }
         return array.toString(2)
@@ -37,7 +40,10 @@ object Json {
                 datastore = o.optString("datastore", ""),
                 key = o.optString("key", ""),
                 text = o.getString("text"),
-                done = o.optBoolean("done", false)
+                done = o.optBoolean("done", false),
+                notes = o.optString("notes", ""),
+                emoji = o.optString("emoji", ""),
+                color = o.optInt("color", 0)
             )
         }
     }

@@ -59,4 +59,25 @@ class TodoViewModelTest {
         viewModel.delete(added.id)
         assertTrue(viewModel.state.first { it.todos.isEmpty() }.todos.isEmpty())
     }
+
+    @Test
+    fun edit_persistsNotesEmojiColor() = runBlocking {
+        viewModel.add("Feladat")
+        val added = viewModel.state.first { it.todos.isNotEmpty() }.todos.single()
+        viewModel.edit(added, "Feladat2", notes = "jegy", emoji = "😀", color = 0xFFE57373.toInt())
+        val edited = viewModel.state.first { it.todos.single().text == "Feladat2" }.todos.single()
+        assertEquals("Feladat2", edited.text)
+        assertEquals("jegy", edited.notes)
+        assertEquals("😀", edited.emoji)
+        assertEquals(0xFFE57373.toInt(), edited.color)
+    }
+
+    @Test
+    fun edit_emptyText_isIgnored() = runBlocking {
+        viewModel.add("Feladat")
+        val added = viewModel.state.first { it.todos.isNotEmpty() }.todos.single()
+        viewModel.edit(added, "")
+        val unchanged = viewModel.state.first { it.todos.single().id == added.id }.todos.single()
+        assertEquals("Feladat", unchanged.text)
+    }
 }

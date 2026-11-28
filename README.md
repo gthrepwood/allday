@@ -36,3 +36,14 @@ obtained through the `/login` endpoint (`loginName` + `password`) and is sent in
 ./build.sh              # or: ./gradlew :app:assembleDebug
 ```
 APK: `app/build/outputs/apk/debug/app-debug.apk`
+
+
+# Compile and run in debug
+
+```sh
+for device in $(/home/crown/android-sdk/platform-tools/adb devices | awk '/^emulator-[0-9]+[[:space:]]+device$/{print $1}'); do if [ \"$(/home/crown/android-sdk/platform-tools/adb -s \"$device\" emu avd name | head -n 1 | tr -d '\\r')\" = \"todo_emulator\" ]; then echo \"INFO | Successfully reusing todo_emulator on $device\"; exit 0; fi; done; exec /home/crown/android-sdk/emulator/emulator -avd todo_emulator -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect
+
+./gradlew :app:assembleDebug && \
+adb install -r app/build/outputs/apk/debug/app-debug.apk && \
+adb shell am start -n com.gthrepwood.allday/.MainActivity
+```

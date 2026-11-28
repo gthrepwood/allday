@@ -8,6 +8,8 @@ import java.io.File
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+enum class LocaleMode { DEVICE_DEFAULT, EN, HU }
+
 enum class SortOrder { NAME, ADDED_AT }
 
 data class Settings(
@@ -18,6 +20,7 @@ data class Settings(
     val showCompleted: Boolean = true,
     val sortOrder: SortOrder = SortOrder.ADDED_AT,
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    val locale: LocaleMode = LocaleMode.DEVICE_DEFAULT,
     val todoCategory: String = ""
 )
 
@@ -46,20 +49,25 @@ class SettingsRepository(context: Context) {
                 .getOrDefault(SortOrder.ADDED_AT),
             theme = runCatching { ThemeMode.valueOf(defaults?.optString("theme", "SYSTEM") ?: "SYSTEM") }
                 .getOrDefault(ThemeMode.SYSTEM),
+            locale = runCatching { LocaleMode.valueOf(defaults?.optString("locale", "DEVICE_DEFAULT") ?: "DEVICE_DEFAULT") }
+                .getOrDefault(LocaleMode.DEVICE_DEFAULT),
             todoCategory = defaults?.optString("todoCategory", "") ?: ""
         )
-        prefs.edit()
-            .putString(KEY_URL, seeded.wsUrl)
-            .putString(KEY_LOGIN, seeded.loginName)
-            .putString(KEY_PASSWORD, seeded.password)
-            .putString(KEY_LIST, seeded.list)
-            .putBoolean(KEY_SHOW, seeded.showCompleted)
-            .putString(KEY_SORT, seeded.sortOrder.name)
-            .putString(KEY_THEME, seeded.theme.name)
-            .putString(KEY_TODO_CATEGORY, seeded.todoCategory)
-            .putInt(KEY_SEED_VERSION, SEED_VERSION)
-            .apply()
-        writeFile(seeded)
+        val edit = prefs.edit()
+        // Only seed defaults for keys not already present — never overwrite user-entered credentials.
+        if (!prefs.contains(KEY_URL)) edit.putString(KEY_URL, seeded.wsUrl)
+        if (!prefs.contains(KEY_LOGIN)) edit.putString(KEY_LOGIN, seeded.loginName)
+        if (!prefs.contains(KEY_PASSWORD)) edit.putString(KEY_PASSWORD, seeded.password)
+        if (!prefs.contains(KEY_LIST)) edit.putString(KEY_LIST, seeded.list)
+        if (!prefs.contains(KEY_SHOW)) edit.putBoolean(KEY_SHOW, seeded.showCompleted)
+        if (!prefs.contains(KEY_SORT)) edit.putString(KEY_SORT, seeded.sortOrder.name)
+        if (!prefs.contains(KEY_THEME)) edit.putString(KEY_THEME, seeded.theme.name)
+        if (!prefs.contains(KEY_LOCALE)) edit.putString(KEY_LOCALE, seeded.locale.name)
+        if (!prefs.contains(KEY_TODO_CATEGORY)) edit.putString(KEY_TODO_CATEGORY, seeded.todoCategory)
+        edit.putInt(KEY_SEED_VERSION, SEED_VERSION)
+        edit.apply()
+        // Only write the file on first install; never clobber an existing user settings file.
+        if (!file.exists()) writeFile(seeded)
     }
 
     fun update(transform: (Settings) -> Settings) {
@@ -72,6 +80,7 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_SHOW, updated.showCompleted)
             .putString(KEY_SORT, updated.sortOrder.name)
             .putString(KEY_THEME, updated.theme.name)
+            .putString(KEY_LOCALE, updated.locale.name)
             .putString(KEY_TODO_CATEGORY, updated.todoCategory)
             .apply()
         writeFile(updated)
@@ -92,6 +101,8 @@ class SettingsRepository(context: Context) {
                 .getOrDefault(SortOrder.ADDED_AT),
             theme = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "SYSTEM") }
                 .getOrDefault(ThemeMode.SYSTEM),
+            locale = runCatching { LocaleMode.valueOf(prefs.getString(KEY_LOCALE, null) ?: "DEVICE_DEFAULT") }
+                .getOrDefault(LocaleMode.DEVICE_DEFAULT),
             todoCategory = prefs.getString(KEY_TODO_CATEGORY, "") ?: ""
         )
     }
@@ -105,6 +116,7 @@ class SettingsRepository(context: Context) {
             .put("showCompleted", s.showCompleted)
             .put("sortOrder", s.sortOrder.name)
             .put("theme", s.theme.name)
+            .put("locale", s.locale.name)
             .put("todoCategory", s.todoCategory)
         file.writeText(json.toString())
     }.getOrDefault(Unit)
@@ -121,6 +133,8 @@ class SettingsRepository(context: Context) {
                 .getOrDefault(SortOrder.ADDED_AT),
             theme = runCatching { ThemeMode.valueOf(o.optString("theme", "SYSTEM")) }
                 .getOrDefault(ThemeMode.SYSTEM),
+            locale = runCatching { LocaleMode.valueOf(o.optString("locale", "DEVICE_DEFAULT")) }
+                .getOrDefault(LocaleMode.DEVICE_DEFAULT),
             todoCategory = o.optString("todoCategory", "")
         )
     }.getOrNull()
@@ -133,8 +147,9 @@ class SettingsRepository(context: Context) {
         private const val KEY_SHOW = "show_completed"
         private const val KEY_SORT = "sort_order"
         private const val KEY_THEME = "theme"
+        private const val KEY_LOCALE = "locale"
         private const val KEY_TODO_CATEGORY = "todo_category"
         private const val KEY_SEED_VERSION = "seed_version"
-        private const val SEED_VERSION = 6
+        private const val SEED_VERSION = 7
     }
 }

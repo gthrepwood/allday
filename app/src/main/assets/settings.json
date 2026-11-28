@@ -6,5 +6,6 @@
   "showCompleted": true,
   "sortOrder": "ADDED_AT",
   "theme": "SYSTEM",
+  "locale": "DEVICE_DEFAULT",
   "todoCategory": ""
 }

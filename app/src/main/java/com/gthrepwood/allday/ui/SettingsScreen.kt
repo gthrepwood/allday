@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gthrepwood.allday.R
 import com.gthrepwood.allday.data.Json
+import com.gthrepwood.allday.data.LocaleMode
 import com.gthrepwood.allday.data.Settings
 import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.ThemeMode
@@ -133,6 +134,13 @@ fun SettingsScreen(
                 ThemeChip(ThemeMode.DARK, settings.theme, R.string.theme_dark, onUpdate)
             }
 
+            Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LanguageChip(LocaleMode.DEVICE_DEFAULT, settings.locale, R.string.language_device_default, onUpdate)
+                LanguageChip(LocaleMode.EN, settings.locale, R.string.language_en, onUpdate)
+                LanguageChip(LocaleMode.HU, settings.locale, R.string.language_hu, onUpdate)
+            }
+
             Text(stringResource(R.string.todo_category), style = MaterialTheme.typography.titleMedium)
             CategoryDropdown(
                 categories = categories,
@@ -214,6 +222,20 @@ private fun ThemeChip(
     FilterChip(
         selected = mode == selected,
         onClick = { onUpdate { it.copy(theme = mode) } },
+        label = { Text(stringResource(labelRes)) }
+    )
+}
+
+@Composable
+private fun LanguageChip(
+    mode: LocaleMode,
+    selected: LocaleMode,
+    labelRes: Int,
+    onUpdate: ((Settings) -> Settings) -> Unit
+) {
+    FilterChip(
+        selected = mode == selected,
+        onClick = { onUpdate { it.copy(locale = mode) } },
         label = { Text(stringResource(labelRes)) }
     )
 }

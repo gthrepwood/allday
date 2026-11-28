@@ -46,7 +46,7 @@ fun apiCollectionWsUrl(url: String, token: String): String? {
         u.startsWith("https://") -> "wss://" + u.removePrefix("https://")
         else -> return null
     }
-    return "$base/getDatastoreWS?token=$token"
+    return "$base/getdatastorews?token=$token"
 }
 
 /** Minimal OkHttp WebSocket client for the api_collection change stream. */

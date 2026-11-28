@@ -4,31 +4,36 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -37,7 +42,6 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -76,9 +80,9 @@ fun TodoListScreen(
     settings: Settings,
     categories: List<TodoCategory>,
     onMenu: () -> Unit,
-    onAdd: (String) -> Unit,
+    onAdd: (String, String, String, Int) -> Unit,
     onToggle: (Todo) -> Unit,
-    onEdit: (Todo, String) -> Unit,
+    onEdit: (Todo, String, String, String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onRefresh: () -> Unit
 ) {
@@ -107,7 +111,8 @@ fun TodoListScreen(
                 AddRow(
                     settings = settings,
                     categories = categories,
-                    onAdd = { onAdd(it); showInput = false }
+                    onAdd = { text, notes, emoji, color -> onAdd(text, notes, emoji, color); showInput = false },
+                    onCancel = { showInput = false }
                 )
             }
             PullToRefreshBox(
@@ -122,7 +127,7 @@ fun TodoListScreen(
                 } else {
                     LazyColumn(Modifier.fillMaxSize()) {
                         items(state.visible, key = { it.id }, contentType = { "todo" }) { todo ->
-                            TodoRow(todo, onToggle, onEdit, onDelete)
+                            TodoRow(todo, settings, categories, onToggle, onEdit, onDelete)
                         }
                     }
                 }
@@ -131,11 +136,16 @@ fun TodoListScreen(
     }
 }
 
+
+
 @Composable
 private fun AddRow(
     settings: Settings,
     categories: List<TodoCategory>,
-    onAdd: (String) -> Unit
+    onAdd: (String, String, String, Int) -> Unit,
+    onCancel: () -> Unit,
+    editing: Todo? = null,
+    onEdit: ((Todo, String, String, String, Int) -> Unit)? = null
 ) {
     val selectedCategory = remember(settings) { settings.todoCategory }
     val categoryItems: List<String> = remember(selectedCategory, categories) {
@@ -150,8 +160,15 @@ private fun AddRow(
             result
         }
     }
-    
-    var text by remember { mutableStateOf("") }
+
+    val isEdit = editing != null
+    val hasMoreData = editing?.notes?.isNotBlank() == true || editing?.emoji?.isNotBlank() == true || (editing?.color ?: 0) != 0
+    var text by remember(editing?.id) { mutableStateOf(editing?.text ?: "") }
+    var notes by remember(editing?.id) { mutableStateOf(editing?.notes ?: "") }
+    var emoji by remember(editing?.id) { mutableStateOf(editing?.emoji ?: "") }
+    var color by remember(editing?.id) { mutableStateOf(editing?.color ?: 0) }
+    var showMore by remember(editing?.id) { mutableStateOf(isEdit && hasMoreData) }
+
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) {
@@ -159,56 +176,107 @@ private fun AddRow(
         keyboard?.show()
     }
     fun submit() {
-        if (text.isNotBlank()) { onAdd(text); text = "" }
+        val trimmed = text.trim()
+        if (trimmed.isNotBlank()) {
+            if (isEdit) {
+                onEdit?.invoke(editing!!, trimmed, notes, emoji, color)
+            } else {
+                onAdd(trimmed, notes, emoji, color)
+            }
+            onCancel()
+        }
     }
     Column(
         Modifier.fillMaxWidth().padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        TextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+            placeholder = { Text(if (isEdit) stringResource(R.string.action_edit) else stringResource(R.string.hint_new_task)) },
+            singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() })
+        )
+
         Row(
             Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                placeholder = { Text(stringResource(R.string.hint_new_task)) },
-                singleLine = true,
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() })
-            )
-            Spacer(Modifier.width(8.dp))
-            androidx.compose.material3.FilledTonalButton(
+            FilledTonalButton(
                 onClick = ::submit,
-                modifier = Modifier.size(48.dp)
             ) {
-                Icon(Icons.Default.Add, stringResource(R.string.action_add))
+                Icon(Icons.Default.Add, null)
+                Text(stringResource(R.string.save))
+            }
+            OutlinedButton(
+                onClick = { text = ""; notes = ""; emoji = ""; color = 0; showMore = false; onCancel() },
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+            OutlinedButton(
+                onClick = { showMore = !showMore },
+            ) {
+                Text(stringResource(R.string.more))
             }
         }
-        
-        if (categoryItems.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.select_category_item),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+
+        if (showMore) {
+            MoreOptions(
+                notes = notes,
+                onNotesChange = { notes = it },
+                emoji = emoji,
+                onEmojiChange = { emoji = it },
+                color = color,
+                onColorChange = { color = it }
             )
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                items(categoryItems) { item ->
-                    androidx.compose.material3.Text(
-                        text = item,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .fillMaxWidth()
-                            .clickable { onAdd(item) }
-                    )
+        }
+
+        if (!isEdit && categoryItems.isNotEmpty()) {
+            AddCategoryDropdown(items = categoryItems, onAdd = { item ->
+                if (isEdit) {
+                    onEdit?.invoke(editing!!, item, notes, emoji, color)
+                } else {
+                    onAdd(item, notes, emoji, color)
                 }
+                notes = ""; emoji = ""; color = 0
+            })
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MoreOptions(
+    notes: String,
+    onNotesChange: (String) -> Unit,
+    emoji: String,
+    onEmojiChange: (String) -> Unit,
+    color: Int,
+    onColorChange: (Int) -> Unit
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.notes), style = MaterialTheme.typography.labelMedium)
+        TextField(
+            value = notes,
+            onValueChange = { value -> if (value.length <= MAX_NOTES_CHARS) onNotesChange(value) },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 3,
+            maxLines = 20,
+        )
+
+        Text(stringResource(R.string.emoji), style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            EMOJIS.forEach { e ->
+                EmojiChip(emoji = e, selected = emoji == e, onClick = { onEmojiChange(e) })
+            }
+        }
+
+        Text(stringResource(R.string.color), style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            COLORS.forEach { c ->
+                ColorChip(color = c, selected = color == c, onClick = { onColorChange(c) })
             }
         }
     }
@@ -216,7 +284,87 @@ private fun AddRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TodoRow(todo: Todo, onToggle: (Todo) -> Unit, onEdit: (Todo, String) -> Unit, onDelete: (String) -> Unit) {
+private fun EmojiChip(emoji: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = emoji, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ColorChip(color: Int, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .background(if (color == 0) Color.Transparent else Color(color), CircleShape)
+            .border(if (selected) 2.dp else 0.dp, MaterialTheme.colorScheme.primary, CircleShape)
+            .clickable { onClick() }
+    )
+}
+
+private val EMOJIS = listOf(
+    // Színes pöttyök és csillag
+    "🔴", "🟢", "🔵", "🟡", "⭐",
+
+    // Bevásárlás, háztartás és teendők
+    "🛒", "🍎", "🥛", "🍞", "🧀", "🥩", "☕", "🧹", "💊", "🎁",
+    "✅", "⏰", "📌", "💡", "📝"
+)
+
+private val COLORS = listOf(
+    0xFFE57373.toInt(), 0xFFFF8A65.toInt(), 0xFFFFD54F.toInt(), 0xFFC5E1A5.toInt(),
+    0xFFB39DDB.toInt(), 0xFF80CBC4.toInt(), 0xFFB0BEC5.toInt(), 0xFFFFAB91.toInt()
+)
+
+private const val MAX_NOTES_CHARS = 30_000
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddCategoryDropdown(
+    items: List<String>,
+    onAdd: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable { expanded = !expanded }
+    ) {
+        Text(
+            text = stringResource(R.string.select_category_item),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = { expanded = false }
+    ) {
+        items.forEach { item ->
+            DropdownMenuItem(
+                text = { Text(item) },
+                onClick = {
+                    onAdd(item)
+                    expanded = false
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TodoRow(todo: Todo, settings: Settings, categories: List<TodoCategory>, onToggle: (Todo) -> Unit, onEdit: (Todo, String, String, String, Int) -> Unit, onDelete: (String) -> Unit) {
     var showEdit by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val dismissState = rememberSwipeToDismissBoxState(
@@ -240,13 +388,23 @@ private fun TodoRow(todo: Todo, onToggle: (Todo) -> Unit, onEdit: (Todo, String)
                 )
             },
             headlineContent = {
-                Text(
-                    text = "${todo.text}",
-                    // text = "${todo.text} (${todo.id})",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    textDecoration = if (todo.done) TextDecoration.LineThrough else null
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (todo.emoji.isNotBlank()) {
+                        Text(
+                            text = todo.emoji,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(end = 4.dp)
+                        )
+                    }
+                    Text(
+                        text = "${todo.text}",
+                        // text = "${todo.text} (${todo.id})",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (todo.color != 0) Color(todo.color)
+                        else if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        textDecoration = if (todo.done) TextDecoration.LineThrough else null
+                    )
+                }
             },
             leadingContent = {
                 Checkbox(checked = todo.done, onCheckedChange = { onToggle(todo) })
@@ -255,41 +413,15 @@ private fun TodoRow(todo: Todo, onToggle: (Todo) -> Unit, onEdit: (Todo, String)
     }
 
     if (showEdit) {
-        EditTextDialog(
-            initial = todo.text,
-            onDismiss = { showEdit = false },
-            onConfirm = { newText -> onEdit(todo, newText); showEdit = false }
+        AddRow(
+            settings = settings,
+            categories = categories,
+            onAdd = { _, _, _, _, -> Unit },
+            onCancel = { showEdit = false },
+            editing = todo,
+            onEdit = { t, text, notes, emoji, color -> onEdit(t, text, notes, emoji, color); showEdit = false }
         )
     }
-}
-
-@Composable
-private fun EditTextDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboard?.show()
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.action_edit)) },
-        text = {
-            TextField(
-                value = text,
-                onValueChange = { text = it },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(text) }) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        }
-    )
 }
 
 @Composable

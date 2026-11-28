@@ -18,15 +18,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.gthrepwood.allday.MainActivity
 import com.gthrepwood.allday.R
 import com.gthrepwood.allday.TodoUiState
 import com.gthrepwood.allday.TodoViewModel
 import com.gthrepwood.allday.data.Json
+import com.gthrepwood.allday.data.LocaleMode
 import com.gthrepwood.allday.data.Settings
 import com.gthrepwood.allday.data.Todo
 import com.gthrepwood.allday.ui.theme.TodoTheme
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 @Composable
@@ -38,6 +41,18 @@ fun TodoApp(viewModel: TodoViewModel) {
         val drawerState = rememberDrawerState(DrawerValue.Closed)
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
+        LaunchedEffect(settings.locale) {
+            val activity = context as? MainActivity ?: return@LaunchedEffect
+            val target = when (settings.locale) {
+                LocaleMode.DEVICE_DEFAULT -> Locale.getDefault()
+                LocaleMode.EN -> Locale("en", "")
+                LocaleMode.HU -> Locale("hu", "")
+            }
+            if (activity.resources.configuration.locale.language != target.language) {
+                activity.applyLocale(settings.locale)
+            }
+        }
+
         var showQr by remember { mutableStateOf(false) }
 
         val exportLauncher = rememberLauncherForActivityResult(
@@ -109,9 +124,9 @@ fun TodoApp(viewModel: TodoViewModel) {
         ) {
             NavHost(navController, startDestination = "list") {
                 composable("list") {
-                    val onAdd = remember(viewModel) { { text: String -> viewModel.add(text) } }
+                    val onAdd = remember(viewModel) { { text: String, notes: String, emoji: String, color: Int -> viewModel.add(text, notes, emoji, color) } }
                     val onToggle = remember(viewModel) { { todo: Todo -> viewModel.toggle(todo) } }
-                    val onEdit = remember(viewModel) { { todo: Todo, text: String -> viewModel.edit(todo, text) } }
+                    val onEdit = remember(viewModel) { { todo: Todo, text: String, notes: String, emoji: String, color: Int -> viewModel.edit(todo, text, notes, emoji, color) } }
                     val onDelete = remember(viewModel) { { id: String -> viewModel.delete(id) } }
                     val categories by viewModel.categories.collectAsStateWithLifecycle()
                     TodoListScreen(
@@ -131,9 +146,10 @@ fun TodoApp(viewModel: TodoViewModel) {
                     val categories by viewModel.categories.collectAsStateWithLifecycle()
                     SettingsScreen(settings, categories, { navController.popBackStack() }, viewModel::updateSettings)
                 }
-                composable("about") {
-                    AboutScreen { navController.popBackStack() }
-                }
+composable("about") {
+                        val serverVersion by viewModel.serverVersion.collectAsStateWithLifecycle()
+                        AboutScreen({ navController.popBackStack() }, serverVersion)
+                    }
             }
         }
 

@@ -16,6 +16,11 @@ class ApiCollectionClient {
     private val client = OkHttpClient()
     private val json = "application/json; charset=utf-8".toMediaType()
 
+    data class LoginResult(
+        val token: String,
+        val serverVersion: String? = null
+    )
+
     /** Derives the HTTP base URL from a ws://, wss://, http:// or https:// URL. */
     fun httpBase(url: String): String? {
         val u = url.replace(Regex("\\s+"), "")
@@ -30,8 +35,9 @@ class ApiCollectionClient {
     /**
      * Exchanges credentials for a barrier (bearer) token via POST /login.
      * The token is returned in the `AccesToken` field (note the spelling), or null on failure.
+     * Also extracts server version from the `version` field if present.
      */
-    suspend fun login(base: String, loginName: String, password: String): String? =
+    suspend fun login(base: String, loginName: String, password: String): LoginResult? =
         withContext(Dispatchers.IO) {
             val body = JSONObject()
                 .put("loginname", loginName)
@@ -44,15 +50,17 @@ class ApiCollectionClient {
             client.newCall(request).execute().use { response ->
                 val text = if (response.isSuccessful) response.body?.string() else null
                     ?: return@withContext null
-                runCatching { JSONObject(text).optString("AccesToken") }
-                    .getOrNull()?.takeIf { it.isNotBlank() }
+                val jsonResponse = runCatching { JSONObject(text) }.getOrNull() ?: return@withContext null
+                val token = jsonResponse.optString("AccesToken").takeIf { it.isNotBlank() } ?: return@withContext null
+                val serverVersion = jsonResponse.optString("Version").takeIf { it.isNotBlank() }
+                LoginResult(token, serverVersion)
             }
         }
 
     suspend fun loadTodos(base: String, token: String, key: String): List<Todo> =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()
-                .url("$base/getDatastore?datastore=$DATASTORE")
+                .url("$base/getdatastore?datastore=$DATASTORE")
                 .header("Authorization", "Bearer $token")
                 .build()
             client.newCall(request).execute().use { response ->
@@ -66,7 +74,7 @@ class ApiCollectionClient {
                         val value = JSONObject(record.optString("value"))
                         val id = record.optString("id").ifBlank { value.optString("id") }
                         val recKey = record.optString("key")
-                        Todo(id, DATASTORE, recKey, value.optString("text"), value.optBoolean("done", false))
+                        Todo(id, DATASTORE, recKey, value.optString("text"), value.optBoolean("done", false), value.optLong("created", System.currentTimeMillis()), value.optString("notes", ""), value.optString("emoji", ""), value.optInt("color", 0))
                     }.getOrNull()
                 }
             }
@@ -74,7 +82,13 @@ class ApiCollectionClient {
 
     suspend fun saveTodo(base: String, token: String, todo: Todo, key: String) =
         withContext(Dispatchers.IO) {
-            val value = JSONObject().put("text", todo.text).put("done", todo.done).toString()
+            val value = JSONObject()
+                .put("text", todo.text)
+                .put("done", todo.done)
+                .put("notes", todo.notes)
+                .put("emoji", todo.emoji)
+                .put("color", todo.color)
+                .toString()
             val body = JSONObject()
                 .put("datastore", DATASTORE)
                 .put("id", todo.id)

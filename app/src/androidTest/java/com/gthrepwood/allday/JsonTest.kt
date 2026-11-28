@@ -24,4 +24,18 @@ class JsonTest {
     fun import_emptyArray_returnsEmpty() {
         assertTrue(Json.importTodos("[]").isEmpty())
     }
+
+    @Test
+    fun export_then_import_roundTripsAllFields() {
+        val todos = listOf(
+            Todo("1", notes = "jegy", emoji = "😀", color = 0xFFE57373.toInt(), done = true),
+            Todo("2", text = "open", emoji = "😎", color = 0xFF80CBC4.toInt())
+        )
+        val restored = Json.importTodos(Json.export(todos))
+        assertEquals(listOf("1", "2"), restored.map { it.id })
+        assertEquals(listOf("jegy", ""), restored.map { it.notes })
+        assertEquals(listOf("😀", "😎"), restored.map { it.emoji })
+        assertEquals(listOf(0xFFE57373.toInt(), 0xFF80CBC4.toInt()), restored.map { it.color })
+        assertEquals(listOf(true, false), restored.map { it.done })
+    }
 }
