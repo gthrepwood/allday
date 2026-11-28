@@ -372,46 +372,6 @@ private fun TodoRow(todo: Todo, settings: Settings, categories: List<TodoCategor
             if (value == SwipeToDismissBoxValue.EndToStart) { onDelete(todo.id); false } else true
         }
     )
-    SwipeToDismissBox(
-        state = dismissState,
-        backgroundContent = { DeleteBackground() },
-        enableDismissFromStartToEnd = false
-    ) {
-        ListItem(
-            modifier = Modifier.pointerInput(todo.text) {
-                detectTapGestures(
-                    onLongPress = { showEdit = true },
-                    onDoubleTap = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("", todo.text))
-                    }
-                )
-            },
-            headlineContent = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (todo.emoji.isNotBlank()) {
-                        Text(
-                            text = todo.emoji,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(end = 4.dp)
-                        )
-                    }
-                    Text(
-                        text = "${todo.text}",
-                        // text = "${todo.text} (${todo.id})",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (todo.color != 0) Color(todo.color)
-                        else if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                        textDecoration = if (todo.done) TextDecoration.LineThrough else null
-                    )
-                }
-            },
-            leadingContent = {
-                Checkbox(checked = todo.done, onCheckedChange = { onToggle(todo) })
-            }
-        )
-    }
-
     if (showEdit) {
         AddRow(
             settings = settings,
@@ -421,6 +381,46 @@ private fun TodoRow(todo: Todo, settings: Settings, categories: List<TodoCategor
             editing = todo,
             onEdit = { t, text, notes, emoji, color -> onEdit(t, text, notes, emoji, color); showEdit = false }
         )
+    } else {
+        SwipeToDismissBox(
+            state = dismissState,
+            backgroundContent = { DeleteBackground() },
+            enableDismissFromStartToEnd = false
+        ) {
+            ListItem(
+                modifier = Modifier.pointerInput(todo.text) {
+                    detectTapGestures(
+                        onLongPress = { showEdit = true },
+                        onDoubleTap = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("", todo.text))
+                        }
+                    )
+                },
+                headlineContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (todo.emoji.isNotBlank()) {
+                            Text(
+                                text = todo.emoji,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.padding(end = 4.dp)
+                            )
+                        }
+                        Text(
+                            text = "${todo.text}",
+                            // text = "${todo.text} (${todo.id})",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (todo.color != 0) Color(todo.color)
+                            else if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            textDecoration = if (todo.done) TextDecoration.LineThrough else null
+                        )
+                    }
+                },
+                leadingContent = {
+                    Checkbox(checked = todo.done, onCheckedChange = { onToggle(todo) })
+                }
+            )
+        }
     }
 }
 
