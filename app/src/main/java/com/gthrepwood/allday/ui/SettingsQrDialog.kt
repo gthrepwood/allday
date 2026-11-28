@@ -22,11 +22,13 @@ import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import org.json.JSONObject
 
-/** Shows a QR code encoding the current settings ({wsUrl, token}) for "scan from QR". */
+/** Shows a QR code encoding the current settings ({wsUrl, loginName, password}) for "scan from QR". */
 @Composable
 fun SettingsQrDialog(settings: Settings, onDismiss: () -> Unit) {
-    val json = remember(settings.wsUrl, settings.authToken) {
-        JSONObject().put("wsUrl", settings.wsUrl).put("token", settings.authToken).toString()
+    val json = remember(settings.wsUrl, settings.loginName, settings.password) {
+        JSONObject().put("wsUrl", settings.wsUrl)
+            .put("loginName", settings.loginName)
+            .put("password", settings.password).toString()
     }
     val bitmap = remember(json) {
         runCatching { BarcodeEncoder().encodeBitmap(json, BarcodeFormat.QR_CODE, 400, 400).asImageBitmap() }

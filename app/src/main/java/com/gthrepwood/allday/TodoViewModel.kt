@@ -6,12 +6,15 @@ import androidx.lifecycle.viewModelScope
 import com.gthrepwood.allday.data.ApiCollectionClient
 import com.gthrepwood.allday.data.Json
 import com.gthrepwood.allday.data.Settings
+import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.SettingsRepository
 import com.gthrepwood.allday.data.Todo
 import com.gthrepwood.allday.data.TodoRepository
 import com.gthrepwood.allday.ws.ApiEvent
 import com.gthrepwood.allday.ws.WebSocketClient
 import com.gthrepwood.allday.ws.apiCollectionWsUrl
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -29,11 +32,17 @@ data class TodoUiState(
     val todos: List<Todo> = emptyList(),
     val visible: List<Todo> = emptyList(),
     val showCompleted: Boolean = true,
-    val connected: Boolean = false
+    val connected: Boolean = false,
+    val refreshing: Boolean = false
 )
 
 fun visibleTodos(todos: List<Todo>, showCompleted: Boolean): List<Todo> =
     if (showCompleted) todos else todos.filter { !it.done }
+
+fun sortTodos(todos: List<Todo>, sortOrder: SortOrder): List<Todo> = when (sortOrder) {
+    SortOrder.NAME -> todos.sortedBy { it.text.lowercase() }
+    SortOrder.ADDED_AT -> todos.sortedBy { it.created }
+}
 
 class TodoViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = TodoRepository(app)
@@ -41,39 +50,63 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
     private val ws = WebSocketClient(viewModelScope)
     private val api = ApiCollectionClient()
 
+    private val refreshing = MutableStateFlow(false)
+
+    /** Barrier (bearer) token obtained from /login, or empty when not authenticated. */
+    private val barrierToken = MutableStateFlow("")
+
     /** Single source of truth for the UI. `visible` is precomputed so the list never filters during recomposition. */
     val state: StateFlow<TodoUiState> =
         combine(
             repo.todos,
-            settingsRepo.settings.map { it.showCompleted },
-            ws.connected
-        ) { todos, showCompleted, connected ->
+            settingsRepo.settings.map { it.showCompleted to it.sortOrder },
+            ws.connected,
+            refreshing
+        ) { todos, (showCompleted, sortOrder), connected, isRefreshing ->
             TodoUiState(
                 todos = todos,
-                visible = visibleTodos(todos, showCompleted),
+                visible = sortTodos(visibleTodos(todos, showCompleted), sortOrder),
                 showCompleted = showCompleted,
-                connected = connected
+                connected = connected,
+                refreshing = isRefreshing
             )
         }.distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodoUiState())
 
     val settings: StateFlow<Settings> = settingsRepo.settings
 
+    /** Incoming WebSocket change events, surfaced so the UI can show a popup. */
+    val wsEvents: SharedFlow<ApiEvent> = ws.events
+
     init {
         settingsRepo.settings
-            .map { it.wsUrl to it.authToken }
+            .map { Triple(it.wsUrl, it.loginName, it.password) }
             .distinctUntilChanged()
-            .debounce(300) // avoid opening a socket on every keystroke
-            .onEach { (url, token) ->
-                if (url.isBlank() || token.isBlank()) {
+            .debounce(300) // avoid logging in / opening a socket on every keystroke
+            .onEach { (url, login, password) ->
+                if (url.isBlank() || login.isBlank() || password.isBlank()) {
+                    android.util.Log.d(TAG, "skip login: url=${url.isBlank()} login=${login.isBlank()} password=${password.isBlank()}")
+                    barrierToken.value = ""
                     ws.disconnect()
-                } else {
-                    apiCollectionWsUrl(url, token)?.let { ws.connect(it) } ?: ws.disconnect()
-                    api.httpBase(url)?.let { base ->
-                        viewModelScope.launch {
-                            runCatching { api.loadTodos(base, token) }.getOrNull()
-                                ?.let { if (it.isNotEmpty()) repo.replaceAll(it) }
-                        }
+                    return@onEach
+                }
+                val base = api.httpBase(url)
+                // Exchange credentials for a barrier token on first start (and whenever they change).
+                android.util.Log.d(TAG, "POST $base/login as '$login'")
+                val token = base?.let { runCatching { api.login(it, login, password) }.getOrNull() }
+                if (token.isNullOrBlank()) {
+                    android.util.Log.w(TAG, "login failed for '$login' at $base")
+                    barrierToken.value = ""
+                    ws.disconnect()
+                    return@onEach
+                }
+                android.util.Log.d(TAG, "login ok for '$login'")
+                barrierToken.value = token
+                apiCollectionWsUrl(url, token)?.let { ws.connect(it) } ?: ws.disconnect()
+                base?.let { b ->
+                    viewModelScope.launch {
+                        runCatching { api.loadTodos(b, token, settingsRepo.settings.value.list) }.getOrNull()
+                            ?.let { repo.replaceAll(it) }
                     }
                 }
             }
@@ -86,16 +119,37 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
     private fun apiTarget(): Pair<String, String>? {
         val settings = settingsRepo.settings.value
         val base = api.httpBase(settings.wsUrl) ?: return null
-        return if (settings.authToken.isBlank()) null else base to settings.authToken
+        val token = barrierToken.value
+        return if (token.isBlank()) null else base to token
+    }
+
+    /** Datastore (list) name from the current settings. */
+    private fun datastore(): String = settingsRepo.settings.value.list
+
+    /** Reloads the full todo list from the server (pull-to-refresh). */
+    fun refresh() = viewModelScope.launch {
+        refreshing.value = true
+        try {
+            val settings = settingsRepo.settings.value
+            if (!ws.connected.value) {
+                apiCollectionWsUrl(settings.wsUrl, barrierToken.value)?.let { ws.connect(it) }
+            }
+            apiTarget()?.let { (base, token) ->
+                runCatching { api.loadTodos(base, token, datastore()) }.getOrNull()?.let { repo.replaceAll(it) }
+            }
+        } finally {
+            refreshing.value = false
+        }
     }
 
     fun add(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val todo = Todo(UUID.randomUUID().toString(), trimmed)
+        val todo = Todo(UUID.randomUUID().toString(), "todo", datastore(), trimmed)
         viewModelScope.launch {
+            android.util.Log.d("TodoVM", "Adding todo: $todo")
             repo.upsert(todo)
-            apiTarget()?.let { (base, token) -> runCatching { api.saveTodo(base, token, todo) } }
+            apiTarget()?.let { (base, token) -> runCatching { api.saveTodo(base, token, todo, datastore()) } }
         }
     }
 
@@ -103,7 +157,19 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         val updated = todo.copy(done = !todo.done)
         viewModelScope.launch {
             repo.upsert(updated)
-            apiTarget()?.let { (base, token) -> runCatching { api.saveTodo(base, token, updated) } }
+            // /addkey is an upsert keyed by todo.id, so sending all data updates the original record.
+            apiTarget()?.let { (base, token) -> runCatching { api.saveTodo(base, token, updated, datastore()) } }
+        }
+    }
+
+    fun edit(todo: Todo, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed == todo.text) return
+        val updated = todo.copy(text = trimmed)
+        viewModelScope.launch {
+            repo.upsert(updated)
+            // /addkey is an upsert keyed by todo.id, so sending all data updates the original record.
+            apiTarget()?.let { (base, token) -> runCatching { api.saveTodo(base, token, updated, datastore()) } }
         }
     }
 
@@ -124,13 +190,18 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(transform: (Settings) -> Settings) = settingsRepo.update(transform)
 
-    /** Parses a scanned QR payload (JSON {wsUrl, token}, or a bare URL) into settings. */
+    /** Parses a scanned QR payload (JSON {wsUrl, loginName, password}, or a bare URL) into settings. */
     fun applyQr(raw: String) = settingsRepo.update { current ->
-        val (url, token) = runCatching {
-            val o = JSONObject(raw)
-            o.optString("wsUrl") to o.optString("token")
-        }.getOrElse { raw.trim() to "" }
-        current.copy(wsUrl = url, authToken = token)
+        val parsed = runCatching { JSONObject(raw) }.getOrNull()
+        if (parsed == null) {
+            current.copy(wsUrl = raw.trim())
+        } else {
+            current.copy(
+                wsUrl = parsed.optString("wsUrl").ifBlank { current.wsUrl },
+                loginName = parsed.optString("loginName").ifBlank { current.loginName },
+                password = parsed.optString("password").ifBlank { current.password }
+            )
+        }
     }
 
     fun replaceAll(todos: List<Todo>) = viewModelScope.launch { repo.replaceAll(todos) }
@@ -138,31 +209,33 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
     fun exportJson(): String = Json.export(state.value.todos)
 
     private fun applyEvent(event: ApiEvent) = viewModelScope.launch {
-        if (event.datastore != DATASTORE) return@launch
+        val ds = datastore()
+        if (event.datastore != "todo" || event.key != ds) return@launch
         when (event.action) {
             "add" -> {
                 var plainText = false
                 val todo = runCatching {
                     val value = JSONObject(event.value)
-                    Todo(event.key, value.optString("text"), value.optBoolean("done", false))
+                    val id = event.id.ifBlank { event.key }
+                    Todo(id, event.datastore, event.key, value.optString("text"), value.optBoolean("done", false))
                 }.getOrElse {
                     // Plain-string values (not the {text,done} JSON) are treated as the todo text.
                     plainText = true
-                    Todo(event.key, event.value)
+                    Todo(event.id.ifBlank { event.key }, event.datastore, event.key, event.value)
                 }
                 repo.upsert(todo)
                 // Normalize plain-text values back to {text,done} JSON on the server.
                 if (plainText) {
                     apiTarget()?.let { (base, token) ->
-                        runCatching { api.saveTodo(base, token, todo) }
+                        runCatching { api.saveTodo(base, token, todo, ds) }
                     }
                 }
             }
-            "delete" -> repo.delete(event.key)
+            "delete" -> repo.delete(event.id)
         }
     }
 
     private companion object {
-        const val DATASTORE = "todo"
+        const val TAG = "TodoVM"
     }
 }

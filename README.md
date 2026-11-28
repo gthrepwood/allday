@@ -6,7 +6,7 @@ Anyag 3 (Material You) teendőlista Androidra (Kotlin + Jetpack Compose).
 - Teendők hozzáadása, teljesítése (áthúzott szöveg), törlése (swipe).
 - Azonnali helyi mentés Room adatbázisba (újraindítás után visszaáll).
 - WebSocket szinkronizáció (OkHttp) a Beállításokban megadott hoston.
-- Beállítások QR-ból: kamera + QR beolvasás, `wsUrl` és `auth token` beállítása.
+- Beállítások QR-ból: kamera + QR beolvasás, `wsUrl`, `loginName` és `password` beállítása.
 - Mentés / Visszaállítás JSON fájlba (Storage Access Framework).
 - Dinamikus színek (Android 12+), világos/sötét/rendszer téma.
 
@@ -15,17 +15,20 @@ A `Beállítások QR-ból` menüpont a kamera képéről beolvasott QR tartalmat
 (`TodoViewModel.applyQr`). A várt formátum egy JSON objektum:
 
 ```json
-{ "wsUrl": "ws://192.168.1.10:8080", "token": "eyJhbGciOiJIUzI1NiJ9..." }
+{ "wsUrl": "ws://192.168.1.10:8080", "loginName": "myapp", "password": "my-secret-password" }
 ```
 
 - `wsUrl` (szöveg) → WebSocket URL.
-- `token` (szöveg, opcionális) → auth token.
+- `loginName` (szöveg, opcionális) → bejelentkezési név.
+- `password` (szöveg, opcionális) → jelszó.
 
 Ha a beolvasott tartalom nem érvényes JSON, a teljes szöveg `wsUrl`-ként kerül
-beállításra, a token üres marad.
+beállításra, a bejelentkezési adatok változatlanok maradnak.
 
 A kapcsolódáskor (`WebSocketClient.connect`) a whitespace karakterek törlődnek, és
-`http://` → `ws://`, `https://` → `wss://` alakra normalizálódik. A nem üres token
+`http://` → `ws://`, `https://` → `wss://` alakra normalizálódik. A barrier token a
+`/login` végponton (`loginName` + `password`) keresztül származik, és a
+`getDatastoreWS?token=<AccesToken>` query paraméterben, illetve
 `Authorization: Bearer <token>` fejlécben kerül elküldésre.
 
 ## Build

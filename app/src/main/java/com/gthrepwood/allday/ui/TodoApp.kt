@@ -1,11 +1,13 @@
 package com.gthrepwood.allday.ui
 
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +62,13 @@ fun TodoApp(viewModel: TodoViewModel) {
             result.contents?.let(viewModel::applyQr)
         }
 
+        LaunchedEffect(Unit) {
+            viewModel.wsEvents.collect { event ->
+                val text = "WS: ${event.action} ${event.datastore}/${event.key}"
+                Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            }
+        }
+
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
@@ -102,13 +111,17 @@ fun TodoApp(viewModel: TodoViewModel) {
                 composable("list") {
                     val onAdd = remember(viewModel) { { text: String -> viewModel.add(text) } }
                     val onToggle = remember(viewModel) { { todo: Todo -> viewModel.toggle(todo) } }
+                    val onEdit = remember(viewModel) { { todo: Todo, text: String -> viewModel.edit(todo, text) } }
                     val onDelete = remember(viewModel) { { id: String -> viewModel.delete(id) } }
                     TodoListScreen(
                         state = state,
+                        listName = settings.list,
                         onMenu = { scope.launch { drawerState.open() } },
                         onAdd = onAdd,
                         onToggle = onToggle,
-                        onDelete = onDelete
+                        onEdit = onEdit,
+                        onDelete = onDelete,
+                        onRefresh = { viewModel.refresh() }
                     )
                 }
                 composable("settings") {

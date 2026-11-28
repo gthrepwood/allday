@@ -6,7 +6,9 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "todos")
 data class Todo(
     @PrimaryKey val id: String,
-    val text: String,
+    val datastore: String = "",
+    val key: String = "",
+    val text: String = "",
     val done: Boolean = false,
     val created: Long = System.currentTimeMillis()
 )

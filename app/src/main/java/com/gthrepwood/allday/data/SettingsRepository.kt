@@ -8,10 +8,15 @@ import java.io.File
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+enum class SortOrder { NAME, ADDED_AT }
+
 data class Settings(
     val wsUrl: String = "",
-    val authToken: String = "",
+    val loginName: String = "",
+    val password: String = "",
+    val list: String = "list",
     val showCompleted: Boolean = true,
+    val sortOrder: SortOrder = SortOrder.ADDED_AT,
     val theme: ThemeMode = ThemeMode.SYSTEM
 )
 
@@ -33,15 +38,22 @@ class SettingsRepository(context: Context) {
         }.getOrNull()
         val seeded = Settings(
             wsUrl = defaults?.optString("wsUrl", "") ?: "",
-            authToken = defaults?.optString("authToken", "") ?: "",
+            loginName = defaults?.optString("loginName", "") ?: "",
+            password = defaults?.optString("password", "") ?: "",
+            list = defaults?.optString("list", "list") ?: "list",
             showCompleted = defaults?.optBoolean("showCompleted", true) ?: true,
+            sortOrder = runCatching { SortOrder.valueOf(defaults?.optString("sortOrder", "ADDED_AT") ?: "ADDED_AT") }
+                .getOrDefault(SortOrder.ADDED_AT),
             theme = runCatching { ThemeMode.valueOf(defaults?.optString("theme", "SYSTEM") ?: "SYSTEM") }
                 .getOrDefault(ThemeMode.SYSTEM)
         )
         prefs.edit()
             .putString(KEY_URL, seeded.wsUrl)
-            .putString(KEY_TOKEN, seeded.authToken)
+            .putString(KEY_LOGIN, seeded.loginName)
+            .putString(KEY_PASSWORD, seeded.password)
+            .putString(KEY_LIST, seeded.list)
             .putBoolean(KEY_SHOW, seeded.showCompleted)
+            .putString(KEY_SORT, seeded.sortOrder.name)
             .putString(KEY_THEME, seeded.theme.name)
             .putInt(KEY_SEED_VERSION, SEED_VERSION)
             .apply()
@@ -52,8 +64,11 @@ class SettingsRepository(context: Context) {
         val updated = transform(_settings.value)
         prefs.edit()
             .putString(KEY_URL, updated.wsUrl)
-            .putString(KEY_TOKEN, updated.authToken)
+            .putString(KEY_LOGIN, updated.loginName)
+            .putString(KEY_PASSWORD, updated.password)
+            .putString(KEY_LIST, updated.list)
             .putBoolean(KEY_SHOW, updated.showCompleted)
+            .putString(KEY_SORT, updated.sortOrder.name)
             .putString(KEY_THEME, updated.theme.name)
             .apply()
         writeFile(updated)
@@ -66,8 +81,12 @@ class SettingsRepository(context: Context) {
         readFile()?.let { return it }
         return Settings(
             wsUrl = prefs.getString(KEY_URL, "") ?: "",
-            authToken = prefs.getString(KEY_TOKEN, "") ?: "",
+            loginName = prefs.getString(KEY_LOGIN, "") ?: "",
+            password = prefs.getString(KEY_PASSWORD, "") ?: "",
+            list = prefs.getString(KEY_LIST, "list") ?: "list",
             showCompleted = prefs.getBoolean(KEY_SHOW, true),
+            sortOrder = runCatching { SortOrder.valueOf(prefs.getString(KEY_SORT, null) ?: "ADDED_AT") }
+                .getOrDefault(SortOrder.ADDED_AT),
             theme = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "SYSTEM") }
                 .getOrDefault(ThemeMode.SYSTEM)
         )
@@ -76,8 +95,11 @@ class SettingsRepository(context: Context) {
     private fun writeFile(s: Settings) = runCatching {
         val json = JSONObject()
             .put("wsUrl", s.wsUrl)
-            .put("authToken", s.authToken)
+            .put("loginName", s.loginName)
+            .put("password", s.password)
+            .put("list", s.list)
             .put("showCompleted", s.showCompleted)
+            .put("sortOrder", s.sortOrder.name)
             .put("theme", s.theme.name)
         file.writeText(json.toString())
     }.getOrDefault(Unit)
@@ -86,8 +108,12 @@ class SettingsRepository(context: Context) {
         val o = JSONObject(file.readText())
         Settings(
             wsUrl = o.optString("wsUrl", ""),
-            authToken = o.optString("authToken", ""),
+            loginName = o.optString("loginName", ""),
+            password = o.optString("password", ""),
+            list = o.optString("list", "list"),
             showCompleted = o.optBoolean("showCompleted", true),
+            sortOrder = runCatching { SortOrder.valueOf(o.optString("sortOrder", "ADDED_AT")) }
+                .getOrDefault(SortOrder.ADDED_AT),
             theme = runCatching { ThemeMode.valueOf(o.optString("theme", "SYSTEM")) }
                 .getOrDefault(ThemeMode.SYSTEM)
         )
@@ -95,10 +121,13 @@ class SettingsRepository(context: Context) {
 
     companion object {
         private const val KEY_URL = "ws_url"
-        private const val KEY_TOKEN = "auth_token"
+        private const val KEY_LOGIN = "login_name"
+        private const val KEY_PASSWORD = "password"
+        private const val KEY_LIST = "list"
         private const val KEY_SHOW = "show_completed"
+        private const val KEY_SORT = "sort_order"
         private const val KEY_THEME = "theme"
         private const val KEY_SEED_VERSION = "seed_version"
-        private const val SEED_VERSION = 2
+        private const val SEED_VERSION = 5
     }
 }

@@ -12,6 +12,14 @@ val keystoreProperties = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+val versionProperties = Properties().apply {
+    val f = rootProject.file("version.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+val appVersionName = versionProperties.getProperty("version.name", "1.0")
+val appVersionCode = versionProperties.getProperty("version.code", "1").toInt()
+
 android {
     namespace = "com.gthrepwood.allday"
     compileSdk = 36
@@ -20,8 +28,8 @@ android {
         applicationId = "com.gthrepwood.allday"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -62,6 +70,14 @@ android {
         checkReleaseBuilds = false
         abortOnError = false
     }
+
+    applicationVariants.all {
+        val buildType = buildType.name
+        val outputName = if (buildType == "debug") "app-debug.apk" else "allday-$buildType-$appVersionName.apk"
+        outputs.forEach { out ->
+            (out as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName = outputName
+        }
+    }
 }
 
 dependencies {
@@ -93,4 +109,20 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.room:room-testing:2.7.2")
     androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+}
+
+/** Increments the minor version in version.properties (1.0 -> 1.1), bumping the code too. */
+tasks.register("bumpMinor") {
+    doLast {
+        val f = rootProject.file("version.properties")
+        val props = Properties().apply { f.inputStream().use { load(it) } }
+        val parts = props.getProperty("version.name", "1.0").split(".")
+        val major = parts.getOrElse(0) { "1" }.toInt()
+        val minor = parts.getOrElse(1) { "0" }.toInt() + 1
+        val code = props.getProperty("version.code", "1").toInt() + 1
+        props.setProperty("version.name", "$major.$minor")
+        props.setProperty("version.code", code.toString())
+        f.writeText(props.entries.joinToString("\n") { "${it.key}=${it.value}" } + "\n")
+        println("Version bumped to $major.$minor (code $code)")
+    }
 }

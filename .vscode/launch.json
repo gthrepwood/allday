@@ -49,6 +49,19 @@
             "projectRoot": "${workspaceFolder}",
             "appSrcRoot": "${workspaceFolder}/app/src/main",
             "packageName": "com.gthrepwood.allday"
+        },
+        {
+            "name": "Bump Minor + Release APK",
+            "type": "android",
+            "request": "launch",
+            "projectRoot": "${workspaceFolder}",
+            "appSrcRoot": "${workspaceFolder}/app/src/main",
+            "apkFile": "${workspaceFolder}/app/build/outputs/apk/release/allday-release.apk",
+            "buildVariant": "release",
+            "installApp": false,
+            "startApp": false,
+            "packageName": "com.gthrepwood.allday",
+            "preLaunchTask": "release"
         }
     ]
 }

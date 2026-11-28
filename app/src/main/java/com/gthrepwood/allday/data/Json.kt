@@ -8,7 +8,14 @@ object Json {
     fun export(todos: List<Todo>): String {
         val array = JSONArray()
         todos.forEach { t ->
-            array.put(JSONObject().put("id", t.id).put("text", t.text).put("done", t.done))
+            array.put(
+                JSONObject()
+                    .put("id", t.id)
+                    .put("datastore", t.datastore)
+                    .put("key", t.key)
+                    .put("text", t.text)
+                    .put("done", t.done)
+            )
         }
         return array.toString(2)
     }
@@ -19,6 +26,8 @@ object Json {
             val o = array.getJSONObject(i)
             Todo(
                 id = o.getString("id"),
+                datastore = o.optString("datastore", ""),
+                key = o.optString("key", ""),
                 text = o.getString("text"),
                 done = o.optBoolean("done", false)
             )

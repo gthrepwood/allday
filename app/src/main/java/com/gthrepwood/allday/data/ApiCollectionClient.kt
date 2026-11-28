@@ -27,10 +27,32 @@ class ApiCollectionClient {
         }
     }
 
-    suspend fun loadTodos(base: String, token: String, datastore: String = "todo"): List<Todo> =
+    /**
+     * Exchanges credentials for a barrier (bearer) token via POST /login.
+     * The token is returned in the `AccesToken` field (note the spelling), or null on failure.
+     */
+    suspend fun login(base: String, loginName: String, password: String): String? =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject()
+                .put("loginname", loginName)
+                .put("password", password)
+                .toString()
+            val request = Request.Builder()
+                .url("$base/login")
+                .post(body.toRequestBody(json))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = if (response.isSuccessful) response.body?.string() else null
+                    ?: return@withContext null
+                runCatching { JSONObject(text).optString("AccesToken") }
+                    .getOrNull()?.takeIf { it.isNotBlank() }
+            }
+        }
+
+    suspend fun loadTodos(base: String, token: String, key: String): List<Todo> =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()
-                .url("$base/getDatastore?datastore=$datastore")
+                .url("$base/getDatastore?datastore=$DATASTORE")
                 .header("Authorization", "Bearer $token")
                 .build()
             client.newCall(request).execute().use { response ->
@@ -39,19 +61,25 @@ class ApiCollectionClient {
                 val array = JSONObject(body).optJSONArray("records") ?: return@withContext emptyList()
                 (0 until array.length()).mapNotNull { i ->
                     val record = array.getJSONObject(i)
+                    if (record.optString("key") != key) return@mapNotNull null
                     runCatching {
                         val value = JSONObject(record.optString("value"))
-                        Todo(record.optString("key"), value.optString("text"), value.optBoolean("done", false))
+                        val id = record.optString("id").ifBlank { value.optString("id") }
+                        val recKey = record.optString("key")
+                        Todo(id, DATASTORE, recKey, value.optString("text"), value.optBoolean("done", false))
                     }.getOrNull()
                 }
             }
         }
 
-    suspend fun saveTodo(base: String, token: String, todo: Todo, datastore: String = "todo") =
+    suspend fun saveTodo(base: String, token: String, todo: Todo, key: String) =
         withContext(Dispatchers.IO) {
             val value = JSONObject().put("text", todo.text).put("done", todo.done).toString()
             val body = JSONObject()
-                .put("datastore", datastore).put("key", todo.id).put("value", value)
+                .put("datastore", DATASTORE)
+                .put("id", todo.id)
+                .put("key", key)
+                .put("value", value)
                 .toString()
             val request = Request.Builder()
                 .url("$base/addkey")
@@ -61,9 +89,9 @@ class ApiCollectionClient {
             client.newCall(request).execute().use { it.body?.string() }
         }
 
-    suspend fun deleteTodo(base: String, token: String, id: String, datastore: String = "todo") =
+    suspend fun deleteTodo(base: String, token: String, id: String) =
         withContext(Dispatchers.IO) {
-            val body = JSONObject().put("datastore", datastore).put("key", id).toString()
+            val body = JSONObject().put("datastore", DATASTORE).put("key", id).toString()
             val request = Request.Builder()
                 .url("$base/delete")
                 .header("Authorization", "Bearer $token")
@@ -71,4 +99,8 @@ class ApiCollectionClient {
                 .build()
             client.newCall(request).execute().use { it.body?.string() }
         }
+
+    private companion object {
+        const val DATASTORE = "todo"
+    }
 }

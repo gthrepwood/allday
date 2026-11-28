@@ -2,6 +2,16 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "release",
+            "type": "shell",
+            "command": "./gradlew :app:bumpMinor --console=plain && ./gradlew :app:assembleRelease --console=plain",
+            "problemMatcher": ["$gradle"],
+            "group": "build",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            }
+        },
+        {
             "label": "assembleDebug",
             "type": "shell",
             "command": "./gradlew :app:assembleDebug",
@@ -30,13 +40,12 @@
             "problemMatcher": [
                 {
                     "owner": "custom",
-                    "pattern": [
-                        {
-                            "regexp": "^(.*)$",
-                            "file": 1,
-                            "message": 1
-                        }
-                    ],
+                    "pattern": {
+                        "regexp": "^(.*):(\\d+): (.*)$",
+                        "file": 1,
+                        "line": 2,
+                        "message": 3
+                    },
                     "background": {
                         "activeOnStart": true,
                         "beginsPattern": "^(Starting|INFO|emulator:)",

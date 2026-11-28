@@ -1,6 +1,10 @@
 package com.gthrepwood.allday.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -26,10 +31,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -44,7 +51,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,17 +68,20 @@ import com.gthrepwood.allday.data.Todo
 @Composable
 fun TodoListScreen(
     state: TodoUiState,
+    listName: String,
     onMenu: () -> Unit,
     onAdd: (String) -> Unit,
     onToggle: (Todo) -> Unit,
-    onDelete: (String) -> Unit
+    onEdit: (Todo, String) -> Unit,
+    onDelete: (String) -> Unit,
+    onRefresh: () -> Unit
 ) {
     var showInput by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
+                title = { Text(listName) },
                 navigationIcon = {
                     IconButton(onClick = onMenu) {
                         Icon(Icons.Default.Menu, stringResource(R.string.menu))
@@ -88,14 +100,20 @@ fun TodoListScreen(
             if (showInput) {
                 AddRow(onAdd = { onAdd(it); showInput = false })
             }
-            if (state.visible.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.empty_list), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                LazyColumn(Modifier.fillMaxSize()) {
-                    items(state.visible, key = { it.id }, contentType = { "todo" }) { todo ->
-                        TodoRow(todo, onToggle, onDelete)
+            PullToRefreshBox(
+                isRefreshing = state.refreshing,
+                onRefresh = onRefresh,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                if (state.visible.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.empty_list), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        items(state.visible, key = { it.id }, contentType = { "todo" }) { todo ->
+                            TodoRow(todo, onToggle, onEdit, onDelete)
+                        }
                     }
                 }
             }
@@ -140,7 +158,9 @@ private fun AddRow(onAdd: (String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TodoRow(todo: Todo, onToggle: (Todo) -> Unit, onDelete: (String) -> Unit) {
+private fun TodoRow(todo: Todo, onToggle: (Todo) -> Unit, onEdit: (Todo, String) -> Unit, onDelete: (String) -> Unit) {
+    var showEdit by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             if (value == SwipeToDismissBoxValue.EndToStart) { onDelete(todo.id); false } else true
@@ -152,9 +172,19 @@ private fun TodoRow(todo: Todo, onToggle: (Todo) -> Unit, onDelete: (String) -> 
         enableDismissFromStartToEnd = false
     ) {
         ListItem(
+            modifier = Modifier.pointerInput(todo.text) {
+                detectTapGestures(
+                    onLongPress = { showEdit = true },
+                    onDoubleTap = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("", todo.text))
+                    }
+                )
+            },
             headlineContent = {
                 Text(
-                    text = todo.text,
+                    text = "${todo.text}",
+                    // text = "${todo.text} (${todo.id})",
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     textDecoration = if (todo.done) TextDecoration.LineThrough else null
@@ -165,6 +195,43 @@ private fun TodoRow(todo: Todo, onToggle: (Todo) -> Unit, onDelete: (String) -> 
             }
         )
     }
+
+    if (showEdit) {
+        EditTextDialog(
+            initial = todo.text,
+            onDismiss = { showEdit = false },
+            onConfirm = { newText -> onEdit(todo, newText); showEdit = false }
+        )
+    }
+}
+
+@Composable
+private fun EditTextDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+        keyboard?.show()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.action_edit)) },
+        text = {
+            TextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(text) }) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        }
+    )
 }
 
 @Composable

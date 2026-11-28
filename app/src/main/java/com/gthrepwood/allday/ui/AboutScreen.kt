@@ -1,5 +1,6 @@
 package com.gthrepwood.allday.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.gthrepwood.allday.BuildConfig
@@ -35,6 +37,7 @@ fun AboutScreen(onBack: () -> Unit) {
             )
         }
     ) { padding ->
+        val uriHandler = LocalUriHandler.current
         Column(
             Modifier.fillMaxWidth().padding(padding).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -42,7 +45,12 @@ fun AboutScreen(onBack: () -> Unit) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium)
             Text(stringResource(R.string.about_description), style = MaterialTheme.typography.bodyLarge)
-            Text(stringResource(R.string.about_developer), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = stringResource(R.string.about_developer),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { uriHandler.openUri("mailto:gthrepwood@gmail.com") }
+            )
         }
     }
 }

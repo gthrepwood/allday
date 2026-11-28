@@ -23,9 +23,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.gthrepwood.allday.R
 import com.gthrepwood.allday.data.Settings
+import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,11 +67,27 @@ fun SettingsScreen(
                 placeholder = { Text(stringResource(R.string.ws_url_placeholder)) }
             )
             OutlinedTextField(
-                value = settings.authToken,
-                onValueChange = { value -> onUpdate { it.copy(authToken = value) } },
+                value = settings.loginName,
+                onValueChange = { value -> onUpdate { it.copy(loginName = value) } },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text(stringResource(R.string.auth_token)) }
+                label = { Text(stringResource(R.string.login_name)) }
+            )
+            OutlinedTextField(
+                value = settings.password,
+                onValueChange = { value -> onUpdate { it.copy(password = value) } },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(stringResource(R.string.password)) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            )
+            OutlinedTextField(
+                value = settings.list,
+                onValueChange = { value -> onUpdate { it.copy(list = value) } },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(stringResource(R.string.list)) }
             )
 
             Row(
@@ -82,6 +102,12 @@ fun SettingsScreen(
                 )
             }
 
+            Text(stringResource(R.string.sort_order), style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SortChip(SortOrder.NAME, settings.sortOrder, R.string.sort_name, onUpdate)
+                SortChip(SortOrder.ADDED_AT, settings.sortOrder, R.string.sort_added_at, onUpdate)
+            }
+
             Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeChip(ThemeMode.SYSTEM, settings.theme, R.string.theme_system, onUpdate)
@@ -90,6 +116,20 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun SortChip(
+    order: SortOrder,
+    selected: SortOrder,
+    labelRes: Int,
+    onUpdate: ((Settings) -> Settings) -> Unit
+) {
+    FilterChip(
+        selected = order == selected,
+        onClick = { onUpdate { it.copy(sortOrder = order) } },
+        label = { Text(stringResource(labelRes)) }
+    )
 }
 
 @Composable
