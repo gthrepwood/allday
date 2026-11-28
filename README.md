@@ -53,3 +53,8 @@ for device in $(/home/crown/android-sdk/platform-tools/adb devices | awk '/^emul
 adb install -r app/build/outputs/apk/debug/app-debug.apk && \
 adb shell am start -n com.gthrepwood.allday/.MainActivity
 ```
+
+## Debug crashes with logcat
+```bash
+adb logcat | grep -iE "FATAL|Exception|AndroidRuntime|TodoListScreen|TodoViewModel"
+```
