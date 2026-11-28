@@ -11,8 +11,8 @@ class JsonTest {
     @Test
     fun export_then_import_roundTrips() {
         val todos = listOf(
-            Todo("1", "open", done = false),
-            Todo("2", "done", done = true)
+            Todo("1", text = "open", done = false),
+            Todo("2", text = "done", done = true)
         )
         val restored = Json.importTodos(Json.export(todos))
         assertEquals(listOf("1", "2"), restored.map { it.id })

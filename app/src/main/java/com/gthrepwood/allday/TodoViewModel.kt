@@ -9,10 +9,12 @@ import com.gthrepwood.allday.data.Settings
 import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.SettingsRepository
 import com.gthrepwood.allday.data.Todo
+import com.gthrepwood.allday.data.TodoCategory
 import com.gthrepwood.allday.data.TodoRepository
 import com.gthrepwood.allday.ws.ApiEvent
 import com.gthrepwood.allday.ws.WebSocketClient
 import com.gthrepwood.allday.ws.apiCollectionWsUrl
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,7 +27,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.Locale
 import java.util.UUID
 
 data class TodoUiState(
@@ -55,6 +59,10 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
     /** Barrier (bearer) token obtained from /login, or empty when not authenticated. */
     private val barrierToken = MutableStateFlow("")
 
+    /** Loaded todo categories from API or local assets. */
+    private val _categories = MutableStateFlow<List<TodoCategory>>(emptyList())
+    val categories: StateFlow<List<TodoCategory>> = _categories
+
     /** Single source of truth for the UI. `visible` is precomputed so the list never filters during recomposition. */
     val state: StateFlow<TodoUiState> =
         combine(
@@ -79,6 +87,10 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
     val wsEvents: SharedFlow<ApiEvent> = ws.events
 
     init {
+        // Load initial categories from local assets
+        val locale = Locale.getDefault().language
+        _categories.value = Json.loadCategories(app, locale)
+
         settingsRepo.settings
             .map { Triple(it.wsUrl, it.loginName, it.password) }
             .distinctUntilChanged()
@@ -109,6 +121,13 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
                             ?.let { repo.replaceAll(it) }
                     }
                 }
+                // Load categories from API
+                base?.let { b ->
+                    viewModelScope.launch {
+                        val loaded = Json.loadCategoriesFromApi(api, b, token, locale)
+                        if (loaded.isNotEmpty()) _categories.value = loaded
+                    }
+                }
             }
             .launchIn(viewModelScope)
 
@@ -136,6 +155,10 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
             }
             apiTarget()?.let { (base, token) ->
                 runCatching { api.loadTodos(base, token, datastore()) }.getOrNull()?.let { repo.replaceAll(it) }
+                // Also refresh categories
+                val locale = Locale.getDefault().language
+                val loaded = Json.loadCategoriesFromApi(api, base, token, locale)
+                if (loaded.isNotEmpty()) _categories.value = loaded
             }
         } finally {
             refreshing.value = false

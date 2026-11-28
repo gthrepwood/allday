@@ -37,4 +37,7 @@
     <string name="about_description">Valós idejű teendőlista Material 3 felülettel, helyi mentéssel és WebSocket szinkronizációval.</string>
     <string name="about_version">Verzió: %1$s</string>
     <string name="about_developer">Fejlesztő: gthrepwood@gmail.com</string>
+    <string name="todo_category">Teendő kategória</string>
+    <string name="todo_category_none">Nincs</string>
+    <string name="select_category_item">Válassz egy elemet a hozzáadáshoz</string>
 </resources>

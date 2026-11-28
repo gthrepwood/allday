@@ -91,13 +91,23 @@ class ApiCollectionClient {
 
     suspend fun deleteTodo(base: String, token: String, id: String) =
         withContext(Dispatchers.IO) {
-            val body = JSONObject().put("datastore", DATASTORE).put("key", id).toString()
+            val body = JSONObject().put("datastore", DATASTORE).put("id", id).toString()
             val request = Request.Builder()
                 .url("$base/delete")
                 .header("Authorization", "Bearer $token")
                 .delete(body.toRequestBody(json))
                 .build()
             client.newCall(request).execute().use { it.body?.string() }
+        }
+
+    suspend fun getDefaults(base: String, topic: String): String? =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("$base/getdefaults?topic=$topic")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) response.body?.string() else null
+            }
         }
 
     private companion object {

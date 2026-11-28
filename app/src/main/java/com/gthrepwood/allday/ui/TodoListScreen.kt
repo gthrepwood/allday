@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,13 +63,18 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.gthrepwood.allday.R
 import com.gthrepwood.allday.TodoUiState
+import com.gthrepwood.allday.data.Json
+import com.gthrepwood.allday.data.Settings
 import com.gthrepwood.allday.data.Todo
+import com.gthrepwood.allday.data.TodoCategory
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodoListScreen(
     state: TodoUiState,
     listName: String,
+    settings: Settings,
+    categories: List<TodoCategory>,
     onMenu: () -> Unit,
     onAdd: (String) -> Unit,
     onToggle: (Todo) -> Unit,
@@ -98,7 +104,11 @@ fun TodoListScreen(
     ) { padding ->
         Column(Modifier.padding(padding)) {
             if (showInput) {
-                AddRow(onAdd = { onAdd(it); showInput = false })
+                AddRow(
+                    settings = settings,
+                    categories = categories,
+                    onAdd = { onAdd(it); showInput = false }
+                )
             }
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
@@ -122,7 +132,25 @@ fun TodoListScreen(
 }
 
 @Composable
-private fun AddRow(onAdd: (String) -> Unit) {
+private fun AddRow(
+    settings: Settings,
+    categories: List<TodoCategory>,
+    onAdd: (String) -> Unit
+) {
+    val selectedCategory = remember(settings) { settings.todoCategory }
+    val categoryItems: List<String> = remember(selectedCategory, categories) {
+        if (selectedCategory.isBlank()) emptyList() else {
+            var result: List<String> = emptyList()
+            for (cat in categories) {
+                if (cat.name == selectedCategory) {
+                    result = cat.items
+                    break
+                }
+            }
+            result
+        }
+    }
+    
     var text by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -133,25 +161,55 @@ private fun AddRow(onAdd: (String) -> Unit) {
     fun submit() {
         if (text.isNotBlank()) { onAdd(text); text = "" }
     }
-    Row(
+    Column(
         Modifier.fillMaxWidth().padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        TextField(
-            value = text,
-            onValueChange = { text = it },
-            modifier = Modifier.weight(1f).focusRequester(focusRequester),
-            placeholder = { Text(stringResource(R.string.hint_new_task)) },
-            singleLine = true,
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() })
-        )
-        Spacer(Modifier.width(8.dp))
-        androidx.compose.material3.FilledTonalButton(
-            onClick = ::submit,
-            modifier = Modifier.size(48.dp)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Add, stringResource(R.string.action_add))
+            TextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                placeholder = { Text(stringResource(R.string.hint_new_task)) },
+                singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() })
+            )
+            Spacer(Modifier.width(8.dp))
+            androidx.compose.material3.FilledTonalButton(
+                onClick = ::submit,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(Icons.Default.Add, stringResource(R.string.action_add))
+            }
+        }
+        
+        if (categoryItems.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.select_category_item),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(categoryItems) { item ->
+                    androidx.compose.material3.Text(
+                        text = item,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .fillMaxWidth()
+                            .clickable { onAdd(item) }
+                    )
+                }
+            }
         }
     }
 }

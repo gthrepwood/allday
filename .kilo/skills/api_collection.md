@@ -71,6 +71,7 @@ service, err := datastore.NewService(dir string)
 | `Subscribe` | `() chan Event` | Subscribe to add/delete events (used by the WebSocket endpoint). |
 | `Unsubscribe` | `(ch chan Event)` | Unsubscribe and close the channel. |
 | `SetLogRequests` | `(enabled bool)` | Enable or disable logging of all datastore requests (add, delete, get, getdatastore, getkeys, setup). |
+| `IsLogRequests` | `() bool` | Return whether request logging is enabled. |
 
 ### Types
 
@@ -201,8 +202,10 @@ handler := httpapi.NewHandler(authenticator auth.Authenticator, adminToken strin
 | `GET` | `/whoami` | Bearer | Return logged-in username |
 | `GET` | `/docs` | No | Swagger UI |
 | `GET` | `/openapi.json` | No | OpenAPI 3.0 spec |
+| `GET` | `/getdefaults` | No | Return the embedded defaults file `data/default/<topic>/common.json` for the `topic` query parameter |
 | `POST` | `/addkey` | Bearer | Store key/value (returns count) |
 | `DELETE` | `/delete` | Bearer | Remove key (returns deleted count) |
+| `PATCH` | `/update` | Bearer | Update a key's value (returns updated count) |
 | `GET` | `/get` | Bearer | Return values for key |
 | `GET` | `/getDatastore` | Bearer | Return all records + rules |
 | `GET` | `/keysInDatastore` | Bearer | Return unique keys |
@@ -218,7 +221,7 @@ Unsupported methods return `405 Method Not Allowed`.
 ```go
 authenticator, _ := auth.NewService(loginFile, tokenDir)
 datastoreService, _ := datastore.NewService(dataDir)
-handler := httpapi.NewHandler(authenticator, "admin-token", datastoreService)
+handler := httpapi.NewHandler(authenticator, "admin-token", datastoreService, settingsFile)
 http.ListenAndServe(":8080", handler)
 ```
 
@@ -226,7 +229,7 @@ http.ListenAndServe(":8080", handler)
 
 ## 5. Authentication (External Application)
 
-All datastore endpoints (`/addkey`, `/delete`, `/get`, `/getDatastore`, `/keysInDatastore`, `/setupDatastore`, `/getDatastoreWS`) require a **bearer token**.
+All datastore endpoints (`/addkey`, `/delete`, `/get`, `/getDatastore`, `/keysInDatastore`, `/setupDatastore`, `/getDatastoreWS`, `/update`) require a **bearer token**.
 
 ### Token format
 The token is returned by `/login` in the JSON field `AccesToken` (note the spelling):
@@ -456,7 +459,17 @@ print(event)  # {'action': 'add', 'datastore': 'app', 'key': 'color', ...}
 ws.close()
 ```
 
-## 9. Settings Endpoints
+## 9. Defaults Endpoint
+
+`GET /getdefaults?topic=<topic>` returns the embedded defaults file `data/default/<topic>/common.json` (e.g. `topic=todo` returns `data/default/todo/common.json`). The `topic` must be a single path segment (no `/`, not `.` or `..`); otherwise `400 Bad Request` is returned. A missing file returns `404 Not Found`. No authentication is required.
+
+```sh
+curl 'http://localhost:8080/getdefaults?topic=todo'
+```
+
+Response: the raw contents of `common.json` served as `application/json`.
+
+## 10. Settings Endpoints
 
 `GET /settings` returns the current runtime settings from `./data/settings.json`. `POST /settings` accepts a JSON object with optional fields (`port`, `admin_url`, `upstream_addr`, `upstream_id`, `log_requests`), merges them into the settings file, and applies runtime changes (e.g. `log_requests` is applied immediately via `SetLogRequests`).
 
@@ -497,7 +510,7 @@ Invalid port returns `400 Bad Request`.
 
 ---
 
-## 10. Error Responses
+## 11. Error Responses
 
 | Status | Meaning |
 |--------|---------|
@@ -510,7 +523,7 @@ Invalid port returns `400 Bad Request`.
 
 ---
 
-## 11. Configuration
+## 12. Configuration
 
 `cmd/api-collection/config.go` loads settings from:
 
@@ -519,11 +532,11 @@ Invalid port returns `400 Bad Request`.
 - `./data/logins.json` — user accounts (gitignored)
 - Environment variables: `APISIX_ADMIN_URL`, `APISIX_UPSTREAM_ID`, `APISIX_UPSTREAM_ADDR`, `APISIX_ROUTE_ID`, `APISIX_DOCS_ROUTE_ID`, `APISIX_OPENAPI_ROUTE_ID`, `APISIX_LOGIN_ROUTE_ID`, `APISIX_WHOAMI_ROUTE_ID`, `APISIX_NEWUSER_ROUTE_ID`, `APISIX_ADDKEY_ROUTE_ID`, `APISIX_DELETE_ROUTE_ID`, `APISIX_GET_ROUTE_ID`, `APISIX_GETDATASTORE_ROUTE_ID`, `APISIX_SETUP_DATASTORE_ROUTE_ID`, `APISIX_KEYS_IN_DATASTORE_ROUTE_ID`, `APISIX_GET_DATASTORE_WS_ROUTE_ID`, `APISIX_DATASTORE_LOG_REQUESTS`
 
-The `log_requests` setting (settings.json key or `APISIX_DATASTORE_LOG_REQUESTS` env var) controls whether the datastore service logs every request. When enabled, each `AddKey`, `DeleteKey`, `GetKey`, `GetDatastore`, `GetKeys`, and `SetupDatastore` call is logged with its datastore name, key, and result count.
+The `log_requests` setting (settings.json key or `APISIX_DATASTORE_LOG_REQUESTS` env var) controls request logging. When enabled, the datastore service logs each `AddKey`, `DeleteKey`, `GetKey`, `GetDatastore`, `GetKeys`, and `SetupDatastore` call, and the HTTP handler logs every incoming request with its method, path, and remote address.
 
 ---
 
-## 12. Running
+## 13. Running
 
 ```sh
 # Install dependencies
@@ -545,13 +558,13 @@ go run ./cmd/api-collection
 Environment variables for `run_tests.sh`:
 - `API_BASE_URL` — server URL (default `http://localhost:8080`)
 - `API_USERNAME` / `API_PASSWORD` — account credentials
-- `API_COLLECTION_ADMIN_TOKEN` — admin token for account creation (read from `./data/secrets.json` if unset)
+- `ALLDAY_ADMIN_TOKEN` — admin token for account creation (read from `./data/secrets.json` if unset)
 - `API_TOKEN` — bearer token for WebSocket tests
 - `API_DATASTORE`, `API_KEY`, `API_VALUE` — datastore test parameters
 
 ---
 
-## 13. Security Notes
+## 14. Security Notes
 
 - `./data/secrets.json` contains the `admin_token` — keep it private (gitignored).
 - `./data/logins.json` contains bcrypt password hashes — keep it private (gitignored).

@@ -17,7 +17,8 @@ data class Settings(
     val list: String = "list",
     val showCompleted: Boolean = true,
     val sortOrder: SortOrder = SortOrder.ADDED_AT,
-    val theme: ThemeMode = ThemeMode.SYSTEM
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    val todoCategory: String = ""
 )
 
 /** Settings persisted to SharedPreferences and mirrored to a durable JSON file in filesDir. */
@@ -29,7 +30,6 @@ class SettingsRepository(context: Context) {
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<Settings> = _settings
 
-    /** On first run, or when the bundled defaults change, seed from assets/settings.json. */
     private fun seedDefaultsFromAsset() {
         if (prefs.getInt(KEY_SEED_VERSION, 0) == SEED_VERSION) return
         val defaults = runCatching {
@@ -45,7 +45,8 @@ class SettingsRepository(context: Context) {
             sortOrder = runCatching { SortOrder.valueOf(defaults?.optString("sortOrder", "ADDED_AT") ?: "ADDED_AT") }
                 .getOrDefault(SortOrder.ADDED_AT),
             theme = runCatching { ThemeMode.valueOf(defaults?.optString("theme", "SYSTEM") ?: "SYSTEM") }
-                .getOrDefault(ThemeMode.SYSTEM)
+                .getOrDefault(ThemeMode.SYSTEM),
+            todoCategory = defaults?.optString("todoCategory", "") ?: ""
         )
         prefs.edit()
             .putString(KEY_URL, seeded.wsUrl)
@@ -55,6 +56,7 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_SHOW, seeded.showCompleted)
             .putString(KEY_SORT, seeded.sortOrder.name)
             .putString(KEY_THEME, seeded.theme.name)
+            .putString(KEY_TODO_CATEGORY, seeded.todoCategory)
             .putInt(KEY_SEED_VERSION, SEED_VERSION)
             .apply()
         writeFile(seeded)
@@ -70,6 +72,7 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_SHOW, updated.showCompleted)
             .putString(KEY_SORT, updated.sortOrder.name)
             .putString(KEY_THEME, updated.theme.name)
+            .putString(KEY_TODO_CATEGORY, updated.todoCategory)
             .apply()
         writeFile(updated)
         _settings.value = updated
@@ -88,7 +91,8 @@ class SettingsRepository(context: Context) {
             sortOrder = runCatching { SortOrder.valueOf(prefs.getString(KEY_SORT, null) ?: "ADDED_AT") }
                 .getOrDefault(SortOrder.ADDED_AT),
             theme = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "SYSTEM") }
-                .getOrDefault(ThemeMode.SYSTEM)
+                .getOrDefault(ThemeMode.SYSTEM),
+            todoCategory = prefs.getString(KEY_TODO_CATEGORY, "") ?: ""
         )
     }
 
@@ -101,6 +105,7 @@ class SettingsRepository(context: Context) {
             .put("showCompleted", s.showCompleted)
             .put("sortOrder", s.sortOrder.name)
             .put("theme", s.theme.name)
+            .put("todoCategory", s.todoCategory)
         file.writeText(json.toString())
     }.getOrDefault(Unit)
 
@@ -115,7 +120,8 @@ class SettingsRepository(context: Context) {
             sortOrder = runCatching { SortOrder.valueOf(o.optString("sortOrder", "ADDED_AT")) }
                 .getOrDefault(SortOrder.ADDED_AT),
             theme = runCatching { ThemeMode.valueOf(o.optString("theme", "SYSTEM")) }
-                .getOrDefault(ThemeMode.SYSTEM)
+                .getOrDefault(ThemeMode.SYSTEM),
+            todoCategory = o.optString("todoCategory", "")
         )
     }.getOrNull()
 
@@ -127,7 +133,8 @@ class SettingsRepository(context: Context) {
         private const val KEY_SHOW = "show_completed"
         private const val KEY_SORT = "sort_order"
         private const val KEY_THEME = "theme"
+        private const val KEY_TODO_CATEGORY = "todo_category"
         private const val KEY_SEED_VERSION = "seed_version"
-        private const val SEED_VERSION = 5
+        private const val SEED_VERSION = 6
     }
 }

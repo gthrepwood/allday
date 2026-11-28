@@ -1,6 +1,10 @@
 package com.gthrepwood.allday.ui
 
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -20,6 +26,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -27,18 +37,26 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.gthrepwood.allday.R
+import com.gthrepwood.allday.data.Json
 import com.gthrepwood.allday.data.Settings
 import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.ThemeMode
+import com.gthrepwood.allday.data.TodoCategory
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: Settings,
+    categories: List<TodoCategory>,
     onBack: () -> Unit,
     onUpdate: ((Settings) -> Settings) -> Unit
 ) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedCategoryName = settings.todoCategory.takeIf { it.isNotBlank() } ?: stringResource(R.string.todo_category_none)
+    val noneCategoryName = stringResource(R.string.todo_category_none)
+    
     Scaffold(
         topBar = {
             TopAppBar(
@@ -114,6 +132,60 @@ fun SettingsScreen(
                 ThemeChip(ThemeMode.LIGHT, settings.theme, R.string.theme_light, onUpdate)
                 ThemeChip(ThemeMode.DARK, settings.theme, R.string.theme_dark, onUpdate)
             }
+
+            Text(stringResource(R.string.todo_category), style = MaterialTheme.typography.titleMedium)
+            CategoryDropdown(
+                categories = categories,
+                selectedName = selectedCategoryName,
+                noneCategoryName = noneCategoryName,
+                onCategorySelected = { categoryName ->
+                    onUpdate { it.copy(todoCategory = if (categoryName == noneCategoryName) "" else categoryName) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                expanded = expanded,
+                onExpandedChange = { expanded = it }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryDropdown(
+    categories: List<TodoCategory>,
+    selectedName: String,
+    noneCategoryName: String,
+    onCategorySelected: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit
+) {
+    val categoryNames = categories.map { it.name }
+    
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable { onExpandedChange(!expanded) }
+    ) {
+        Text(
+            text = selectedName,
+            style = MaterialTheme.typography.bodyLarge
+        )
+    }
+
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = { onExpandedChange(false) }
+    ) {
+        categoryNames.forEach { name ->
+            DropdownMenuItem(
+                text = { Text(name) },
+                onClick = {
+                    onCategorySelected(name)
+                    onExpandedChange(false)
+                }
+            )
         }
     }
 }

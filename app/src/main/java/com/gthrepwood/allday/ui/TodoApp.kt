@@ -113,9 +113,12 @@ fun TodoApp(viewModel: TodoViewModel) {
                     val onToggle = remember(viewModel) { { todo: Todo -> viewModel.toggle(todo) } }
                     val onEdit = remember(viewModel) { { todo: Todo, text: String -> viewModel.edit(todo, text) } }
                     val onDelete = remember(viewModel) { { id: String -> viewModel.delete(id) } }
+                    val categories by viewModel.categories.collectAsStateWithLifecycle()
                     TodoListScreen(
                         state = state,
                         listName = settings.list,
+                        settings = settings,
+                        categories = categories,
                         onMenu = { scope.launch { drawerState.open() } },
                         onAdd = onAdd,
                         onToggle = onToggle,
@@ -125,7 +128,8 @@ fun TodoApp(viewModel: TodoViewModel) {
                     )
                 }
                 composable("settings") {
-                    SettingsScreen(settings, { navController.popBackStack() }, viewModel::updateSettings)
+                    val categories by viewModel.categories.collectAsStateWithLifecycle()
+                    SettingsScreen(settings, categories, { navController.popBackStack() }, viewModel::updateSettings)
                 }
                 composable("about") {
                     AboutScreen { navController.popBackStack() }
