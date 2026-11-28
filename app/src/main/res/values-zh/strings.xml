@@ -33,8 +33,8 @@
     <string name="theme_dark">深色</string>
     <string name="language">语言</string>
     <string name="language_device_default">设备默认</string>
-    <string name="language_en">英文</string>
-    <string name="language_hu">匈牙利语</string>
+    <string name="language_en">英文(en)</string>
+    <string name="language_hu">匈牙利语(hu)</string>
     <string name="language_zh">简体中文</string>
     <string name="back">返回</string>
     <string name="menu">菜单</string>
