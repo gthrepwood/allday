@@ -1,5 +1,6 @@
 package com.gthrepwood.allday
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,13 +16,36 @@ class MainActivity : ComponentActivity() {
         private const val KEY_LOCALE = "locale"
     }
 
+    private var incomingShareText: String? = null
+
+    /** Returns and clears any text shared into this app from another application. */
+    fun consumeSharedText(): String? = incomingShareText?.also { incomingShareText = null }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setLocaleConfig(savedLocale())
+        handleIntent(intent)
         setContent {
             val viewModel: TodoViewModel = viewModel()
-            TodoApp(viewModel)
+            TodoApp(viewModel, this)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent) {
+        val action = intent.action
+        if (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE || action == Intent.ACTION_VIEW) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+                ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+                ?: intent.data?.toString()
+            if (!text.isNullOrBlank()) {
+                incomingShareText = text
+            }
         }
     }
 

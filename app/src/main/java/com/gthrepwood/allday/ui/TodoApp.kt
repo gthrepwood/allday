@@ -33,7 +33,7 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 @Composable
-fun TodoApp(viewModel: TodoViewModel) {
+fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     TodoTheme(themeMode = settings.theme) {
@@ -41,6 +41,18 @@ fun TodoApp(viewModel: TodoViewModel) {
         val drawerState = rememberDrawerState(DrawerValue.Closed)
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
+
+        // Add items shared into this app from other applications (e.g. a link shared to this app).
+        var sharedText by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(Unit) {
+            val text = mainActivity.consumeSharedText()
+            if (text != null) sharedText = text
+        }
+        LaunchedEffect(sharedText) {
+            val text = sharedText
+            if (text.isNullOrBlank()) return@LaunchedEffect
+            viewModel.add(text.trim())
+        }
         LaunchedEffect(settings.locale) {
             val activity = context as? MainActivity ?: return@LaunchedEffect
             val target = when (settings.locale) {

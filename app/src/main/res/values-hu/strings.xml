@@ -27,10 +27,10 @@
     <string name="theme_light">Világos</string>
     <string name="theme_dark">Sötét</string>
     <string name="language">Nyelv</string>
-    <string name="language_device_default">Rendszerbeállítás</string>
+    <string name="language_device_default">Rendszer</string>
     <string name="language_en">Angol</string>
     <string name="language_hu">Magyar</string>
-    <string name="language_zh">Egyszerűsített kínai</string>
+    <string name="language_zh">Kínai</string>
     <string name="back">Vissza</string>
     <string name="menu">Menü</string>
     <string name="delete">Törlés</string>

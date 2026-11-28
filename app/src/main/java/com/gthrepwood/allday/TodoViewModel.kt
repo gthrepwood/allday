@@ -9,6 +9,7 @@ import com.gthrepwood.allday.data.Settings
 import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.SettingsRepository
 import com.gthrepwood.allday.data.Todo
+import com.gthrepwood.allday.data.LocaleMode
 import com.gthrepwood.allday.data.TodoCategory
 import com.gthrepwood.allday.data.TodoRepository
 import com.gthrepwood.allday.ws.ApiEvent
@@ -91,9 +92,29 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
     val wsEvents: SharedFlow<ApiEvent> = ws.events
 
     init {
-        // Load initial categories from local assets
-        val locale = Locale.getDefault().language
-        _categories.value = Json.loadCategories(app, locale)
+        fun langFor(mode: LocaleMode): String = when (mode) {
+            LocaleMode.EN -> "en"
+            LocaleMode.HU -> "hu"
+            LocaleMode.ZH -> "zh"
+            LocaleMode.DEVICE_DEFAULT -> Locale.getDefault().language
+        }
+
+        // Load categories (local + API) whenever the selected language changes.
+        settingsRepo.settings
+            .map { it.locale }
+            .distinctUntilChanged()
+            .onEach { mode ->
+                val locale = langFor(mode)
+                val local = Json.loadCategories(app, locale)
+                if (local.isNotEmpty()) _categories.value = local
+                apiTarget()?.let { (base, token) ->
+                    viewModelScope.launch {
+                        val loaded = Json.loadCategoriesFromApi(api, base, token, locale)
+                        if (loaded.isNotEmpty()) _categories.value = loaded
+                    }
+                }
+            }
+            .launchIn(viewModelScope)
 
         settingsRepo.settings
             .map { Triple(it.wsUrl, it.loginName, it.password) }
@@ -131,7 +152,12 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
                 // Load categories from API
                 base?.let { b ->
                     viewModelScope.launch {
-                        val loaded = Json.loadCategoriesFromApi(api, b, loginResult.token, locale)
+                        val loaded = Json.loadCategoriesFromApi(api, b, loginResult.token, when (settingsRepo.settings.value.locale) {
+                            LocaleMode.EN -> "en"
+                            LocaleMode.HU -> "hu"
+                            LocaleMode.ZH -> "zh"
+                            LocaleMode.DEVICE_DEFAULT -> Locale.getDefault().language
+                        })
                         if (loaded.isNotEmpty()) _categories.value = loaded
                     }
                 }
@@ -163,7 +189,12 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
             apiTarget()?.let { (base, token) ->
                 runCatching { api.loadTodos(base, token, datastore()) }.getOrNull()?.let { repo.replaceAll(it) }
                 // Also refresh categories
-                val locale = Locale.getDefault().language
+                val locale = when (settingsRepo.settings.value.locale) {
+                    LocaleMode.EN -> "en"
+                    LocaleMode.HU -> "hu"
+                    LocaleMode.ZH -> "zh"
+                    LocaleMode.DEVICE_DEFAULT -> Locale.getDefault().language
+                }
                 val loaded = Json.loadCategoriesFromApi(api, base, token, locale)
                 if (loaded.isNotEmpty()) _categories.value = loaded
             }
