@@ -38,6 +38,12 @@ obtained through the `/login` endpoint (`loginName` + `password`) and is sent in
 APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 
+## Build release
+```bash
+./gradlew :app:bumpMinor --console=plain && ./gradlew :app:assembleRelease --console=plain
+```
+APK: `app/build/outputs/apk/release/allday-release-1.10.apk`
+
 # Compile and run in debug
 
 ```sh
