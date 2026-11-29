@@ -1,12 +1,12 @@
 <resources>
     <string name="app_name">Teendők</string>
-    <string name="menu_save">Mentés</string>
-    <string name="menu_restore">Visszaállítás</string>
+    <string name="menu_save">Mentés beállítások</string>
+    <string name="menu_restore">Visszaállítás beállítások</string>
     <string name="menu_about">Névjegy</string>
     <string name="menu_settings">Beállítások</string>
     <string name="menu_remove_completed">Teljesített feladatok törlése</string>
-    <string name="menu_qr">Beállítások QR-ból</string>
-    <string name="menu_show_qr">Beállítások QR</string>
+    <string name="menu_qr">Beállítások beolvasása QR-ból (kamera)</string>
+    <string name="menu_show_qr">Beállítások QR megjelenítése</string>
     <string name="qr_unavailable">A QR-kód nem készíthető el</string>
     <string name="close">Bezárás</string>
     <string name="scan_prompt">Olvasd be a QR-kódot</string>

@@ -1,12 +1,12 @@
 <resources>
     <string name="app_name">任务</string>
-    <string name="menu_save">保存</string>
-    <string name="menu_restore">恢复</string>
+    <string name="menu_save">保存设置</string>
+    <string name="menu_restore">恢复设置</string>
     <string name="menu_about">关于</string>
     <string name="menu_settings">设置</string>
     <string name="menu_remove_completed">删除已完成任务</string>
-    <string name="menu_qr">从 QR 设置</string>
-    <string name="menu_show_qr">设置 QR</string>
+    <string name="menu_qr">读取设置 QR 码 (相机)</string>
+    <string name="menu_show_qr">显示设置 QR 码</string>
     <string name="qr_unavailable">无法生成二维码</string>
     <string name="close">关闭</string>
     <string name="scan_prompt">扫描二维码</string>

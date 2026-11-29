@@ -25,12 +25,24 @@ data class ApiEvent(
     companion object {
         fun fromJson(raw: String): ApiEvent {
             val o = JSONObject(raw)
+            // Handle both standard format {action, datastore, key, value, id}
+            // and alternative format {id, key, value, added_at} (datastore/action inferred)
+            val action = o.optString("action")
+            var datastore = o.optString("datastore")
+            val key = o.optString("key")
+            val value = o.optString("value")
+            val id = o.optString("id")
+
+            // If datastore is missing, try to infer from context or default to "todo"
+            if (datastore.isBlank()) {
+                datastore = "todo"
+            }
             return ApiEvent(
-                action = o.optString("action"),
-                datastore = o.optString("datastore"),
-                key = o.optString("key"),
-                value = o.optString("value"),
-                id = o.optString("id")
+                action = if (action.isBlank()) "add" else action,
+                datastore = datastore,
+                key = key,
+                value = value,
+                id = id
             )
         }
     }

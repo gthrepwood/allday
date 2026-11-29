@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -20,6 +21,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -57,7 +59,18 @@ fun SettingsScreen(
     var expanded by remember { mutableStateOf(false) }
     val selectedCategoryName = settings.todoCategory.takeIf { it.isNotBlank() } ?: stringResource(R.string.todo_category_none)
     val noneCategoryName = stringResource(R.string.todo_category_none)
-    
+
+    // Local state for editing - only saved when Save is clicked
+    var wsUrl by remember { mutableStateOf(settings.wsUrl) }
+    var loginName by remember { mutableStateOf(settings.loginName) }
+    var password by remember { mutableStateOf(settings.password) }
+    var listName by remember { mutableStateOf(settings.list) }
+    var showCompleted by remember { mutableStateOf(settings.showCompleted) }
+    var sortOrder by remember { mutableStateOf(settings.sortOrder) }
+    var theme by remember { mutableStateOf(settings.theme) }
+    var locale by remember { mutableStateOf(settings.locale) }
+    var todoCategory by remember { mutableStateOf(settings.todoCategory) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -65,6 +78,52 @@ fun SettingsScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                // Cancel - revert to original values
+                                wsUrl = settings.wsUrl
+                                loginName = settings.loginName
+                                password = settings.password
+                                listName = settings.list
+                                showCompleted = settings.showCompleted
+                                sortOrder = settings.sortOrder
+                                theme = settings.theme
+                                locale = settings.locale
+                                todoCategory = settings.todoCategory
+                                onBack()
+                            },
+                            modifier = Modifier.padding(end = 8.dp)
+                        ) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                        Button(
+                            onClick = {
+                                // Save - apply all changes
+                                onUpdate { current ->
+                                    current.copy(
+                                        wsUrl = wsUrl,
+                                        loginName = loginName,
+                                        password = password,
+                                        list = listName,
+                                        showCompleted = showCompleted,
+                                        sortOrder = sortOrder,
+                                        theme = theme,
+                                        locale = locale,
+                                        todoCategory = todoCategory
+                                    )
+                                }
+                                onBack()
+                            }
+                        ) {
+                            Text(stringResource(R.string.save))
+                        }
                     }
                 }
             )
@@ -78,23 +137,23 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedTextField(
-                value = settings.wsUrl,
-                onValueChange = { value -> onUpdate { it.copy(wsUrl = value) } },
+                value = wsUrl,
+                onValueChange = { wsUrl = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text(stringResource(R.string.ws_url)) },
                 placeholder = { Text(stringResource(R.string.ws_url_placeholder)) }
             )
             OutlinedTextField(
-                value = settings.loginName,
-                onValueChange = { value -> onUpdate { it.copy(loginName = value) } },
+                value = loginName,
+                onValueChange = { loginName = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text(stringResource(R.string.login_name)) }
             )
             OutlinedTextField(
-                value = settings.password,
-                onValueChange = { value -> onUpdate { it.copy(password = value) } },
+                value = password,
+                onValueChange = { password = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text(stringResource(R.string.password)) },
@@ -102,8 +161,8 @@ fun SettingsScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
             )
             OutlinedTextField(
-                value = settings.list,
-                onValueChange = { value -> onUpdate { it.copy(list = value) } },
+                value = listName,
+                onValueChange = { listName = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text(stringResource(R.string.list)) }
@@ -116,39 +175,39 @@ fun SettingsScreen(
             ) {
                 Text(stringResource(R.string.show_completed))
                 Switch(
-                    checked = settings.showCompleted,
-                    onCheckedChange = { value -> onUpdate { it.copy(showCompleted = value) } }
+                    checked = showCompleted,
+                    onCheckedChange = { showCompleted = it }
                 )
             }
 
             Text(stringResource(R.string.sort_order), style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SortChip(SortOrder.NAME, settings.sortOrder, R.string.sort_name, onUpdate)
-                SortChip(SortOrder.ADDED_AT, settings.sortOrder, R.string.sort_added_at, onUpdate)
+                SortChip(SortOrder.NAME, sortOrder, R.string.sort_name) { sortOrder = it }
+                SortChip(SortOrder.ADDED_AT, sortOrder, R.string.sort_added_at) { sortOrder = it }
             }
 
             Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeChip(ThemeMode.SYSTEM, settings.theme, R.string.theme_system, onUpdate)
-                ThemeChip(ThemeMode.LIGHT, settings.theme, R.string.theme_light, onUpdate)
-                ThemeChip(ThemeMode.DARK, settings.theme, R.string.theme_dark, onUpdate)
+                ThemeChip(ThemeMode.SYSTEM, theme, R.string.theme_system) { theme = it }
+                ThemeChip(ThemeMode.LIGHT, theme, R.string.theme_light) { theme = it }
+                ThemeChip(ThemeMode.DARK, theme, R.string.theme_dark) { theme = it }
             }
 
             Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LanguageChip(LocaleMode.DEVICE_DEFAULT, settings.locale, R.string.language_device_default, onUpdate)
-                LanguageChip(LocaleMode.EN, settings.locale, R.string.language_en, onUpdate)
-                LanguageChip(LocaleMode.HU, settings.locale, R.string.language_hu, onUpdate)
-                LanguageChip(LocaleMode.ZH, settings.locale, R.string.language_zh, onUpdate)
+                LanguageChip(LocaleMode.DEVICE_DEFAULT, locale, R.string.language_device_default) { locale = it }
+                LanguageChip(LocaleMode.EN, locale, R.string.language_en) { locale = it }
+                LanguageChip(LocaleMode.HU, locale, R.string.language_hu) { locale = it }
+                LanguageChip(LocaleMode.ZH, locale, R.string.language_zh) { locale = it }
             }
 
             Text(stringResource(R.string.todo_category), style = MaterialTheme.typography.titleMedium)
             CategoryDropdown(
                 categories = categories,
-                selectedName = selectedCategoryName,
+                selectedName = todoCategory.takeIf { it.isNotBlank() } ?: noneCategoryName,
                 noneCategoryName = noneCategoryName,
                 onCategorySelected = { categoryName ->
-                    onUpdate { it.copy(todoCategory = if (categoryName == noneCategoryName) "" else categoryName) }
+                    todoCategory = if (categoryName == noneCategoryName) "" else categoryName
                 },
                 modifier = Modifier.fillMaxWidth(),
                 expanded = expanded,
@@ -204,11 +263,11 @@ private fun SortChip(
     order: SortOrder,
     selected: SortOrder,
     labelRes: Int,
-    onUpdate: ((Settings) -> Settings) -> Unit
+    onSelect: (SortOrder) -> Unit
 ) {
     FilterChip(
         selected = order == selected,
-        onClick = { onUpdate { it.copy(sortOrder = order) } },
+        onClick = { onSelect(order) },
         label = { Text(stringResource(labelRes)) }
     )
 }
@@ -218,11 +277,11 @@ private fun ThemeChip(
     mode: ThemeMode,
     selected: ThemeMode,
     labelRes: Int,
-    onUpdate: ((Settings) -> Settings) -> Unit
+    onSelect: (ThemeMode) -> Unit
 ) {
     FilterChip(
         selected = mode == selected,
-        onClick = { onUpdate { it.copy(theme = mode) } },
+        onClick = { onSelect(mode) },
         label = { Text(stringResource(labelRes)) }
     )
 }
@@ -232,11 +291,11 @@ private fun LanguageChip(
     mode: LocaleMode,
     selected: LocaleMode,
     labelRes: Int,
-    onUpdate: ((Settings) -> Settings) -> Unit
+    onSelect: (LocaleMode) -> Unit
 ) {
     FilterChip(
         selected = mode == selected,
-        onClick = { onUpdate { it.copy(locale = mode) } },
+        onClick = { onSelect(mode) },
         label = { Text(stringResource(labelRes)) }
     )
 }

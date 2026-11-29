@@ -2,6 +2,9 @@ package com.gthrepwood.allday
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import com.gthrepwood.allday.data.ApiCollectionClient
 import com.gthrepwood.allday.data.Json
@@ -165,6 +168,18 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
             .launchIn(viewModelScope)
 
         ws.events.onEach(::applyEvent).launchIn(viewModelScope)
+
+        // Reconnect WebSocket when app returns to foreground if connection was lost
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                if (!ws.connected.value) {
+                    val settings = settingsRepo.settings.value
+                    if (settings.wsUrl.isNotBlank() && barrierToken.value.isNotBlank()) {
+                        apiCollectionWsUrl(settings.wsUrl, barrierToken.value)?.let { ws.connect(it) }
+                    }
+                }
+            }
+        })
     }
 
     /** api_collection credentials derived from the current settings, or null when unusable. */
@@ -271,21 +286,29 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun applyEvent(event: ApiEvent) = viewModelScope.launch {
         val ds = datastore()
-        if (event.datastore != "todo" || event.key != ds) return@launch
+        if (event.datastore != "todo") return@launch
         when (event.action) {
             "add" -> {
                 var plainText = false
                 val todo = runCatching {
                     val value = JSONObject(event.value)
                     val id = event.id.ifBlank { event.key }
-                    Todo(id, event.datastore, event.key, value.optString("text"), value.optBoolean("done", false), value.optLong("created", System.currentTimeMillis()), value.optString("notes", ""), value.optString("emoji", ""), value.optInt("color", 0))
+                    Todo(
+                        id = id,
+                        datastore = event.datastore,
+                        key = event.key,
+                        text = value.optString("text"),
+                        done = value.optBoolean("done", false),
+                        created = value.optLong("created", System.currentTimeMillis()),
+                        notes = value.optString("notes", ""),
+                        emoji = value.optString("emoji", ""),
+                        color = value.optInt("color", 0)
+                    )
                 }.getOrElse {
-                    // Plain-string values (not the {text,done} JSON) are treated as the todo text.
                     plainText = true
                     Todo(event.id.ifBlank { event.key }, event.datastore, event.key, event.value)
                 }
                 repo.upsert(todo)
-                // Normalize plain-text values back to {text,done} JSON on the server.
                 if (plainText) {
                     apiTarget()?.let { (base, token) ->
                         runCatching { api.saveTodo(base, token, todo, ds) }

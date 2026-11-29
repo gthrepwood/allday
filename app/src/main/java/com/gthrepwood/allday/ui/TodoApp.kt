@@ -116,6 +116,7 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                                 .setPrompt(context.getString(R.string.scan_prompt))
                                 .setBeepEnabled(false)
                                 .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                .setOrientationLocked(false)
                         )
                     },
                     onShowQr = {
