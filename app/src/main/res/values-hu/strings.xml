@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Teendők</string>
-    <string name="menu_save">Mentés beállítások</string>
-    <string name="menu_restore">Visszaállítás beállítások</string>
+    <string name="menu_save">Beállítások Mentése</string>
+    <string name="menu_restore">Beállítások Visszaállítása</string>
     <string name="menu_about">Névjegy</string>
     <string name="menu_settings">Beállítások</string>
     <string name="menu_remove_completed">Teljesített feladatok törlése</string>
@@ -39,6 +39,7 @@
     <string name="cancel">Mégse</string>
     <string name="connected">Kapcsolódva</string>
     <string name="disconnected">Nincs kapcsolat</string>
+    <string name="connection_error">Kapcsolódási hiba</string>
     <string name="about_description">Valós idejű teendőlista Material 3 felülettel, helyi mentéssel és WebSocket szinkronizációval.</string>
     <string name="about_version">Verzió: %1$s</string>
     <string name="about_server_version">Szerver: %1$s</string>

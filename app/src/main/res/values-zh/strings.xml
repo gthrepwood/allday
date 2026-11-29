@@ -44,6 +44,7 @@
     <string name="cancel">取消</string>
     <string name="connected">已连接</string>
     <string name="disconnected">已断开</string>
+    <string name="connection_error">连接错误</string>
     <string name="about_description">带 Material 3 界面、本地存储和 WebSocket 同步的实时任务列表。</string>
     <string name="about_version">版本：%1$s</string>
     <string name="about_server_version">服务器：%1$s</string>

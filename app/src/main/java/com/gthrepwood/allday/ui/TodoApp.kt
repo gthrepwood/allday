@@ -68,21 +68,21 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
 
         var showQr by remember { mutableStateOf(false) }
 
-        val exportLauncher = rememberLauncherForActivityResult(
+        val settingsExportLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/json")
         ) { uri ->
             uri?.let {
                 context.contentResolver.openOutputStream(it)?.use { out ->
-                    out.write(viewModel.exportJson().toByteArray())
+                    out.write(viewModel.exportSettings().toByteArray())
                 }
             }
         }
-        val importLauncher = rememberLauncherForActivityResult(
+        val settingsImportLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument()
         ) { uri ->
             uri?.let {
                 context.contentResolver.openInputStream(it)?.use { input ->
-                    viewModel.replaceAll(Json.importTodos(input.bufferedReader().readText()))
+                    viewModel.importSettings(input.bufferedReader().readText())
                 }
             }
         }
@@ -103,11 +103,11 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                 AppDrawer(
                     onSave = {
                         scope.launch { drawerState.close() }
-                        exportLauncher.launch("teendok.json")
+                        settingsExportLauncher.launch("settings.json")
                     },
                     onRestore = {
                         scope.launch { drawerState.close() }
-                        importLauncher.launch(arrayOf("application/json", "*/*"))
+                        settingsImportLauncher.launch(arrayOf("application/json", "*/*"))
                     },
                     onScanQr = {
                         scope.launch { drawerState.close() }
@@ -142,6 +142,8 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                     val onToggle = remember(viewModel) { { todo: Todo -> viewModel.toggle(todo) } }
                     val onEdit = remember(viewModel) { { todo: Todo, text: String, notes: String, emoji: String, color: Int -> viewModel.edit(todo, text, notes, emoji, color) } }
                     val onDelete = remember(viewModel) { { id: String -> viewModel.delete(id) } }
+                    val onUndoDelete = remember(viewModel) { { viewModel.undoDelete() } }
+                    val pendingDeletions by viewModel.pendingDeletions.collectAsStateWithLifecycle()
                     val categories by viewModel.categories.collectAsStateWithLifecycle()
                     TodoListScreen(
                         state = state,
@@ -153,6 +155,8 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                         onToggle = onToggle,
                         onEdit = onEdit,
                         onDelete = onDelete,
+                        onUndoDelete = onUndoDelete,
+                        pendingDeletions = pendingDeletions,
                         onRefresh = { viewModel.refresh() }
                     )
                 }

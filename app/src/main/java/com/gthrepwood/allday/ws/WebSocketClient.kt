@@ -69,16 +69,21 @@ class WebSocketClient(private val scope: CoroutineScope) {
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected
 
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error
+
     private val _events = MutableSharedFlow<ApiEvent>(extraBufferCapacity = 32)
     val events: SharedFlow<ApiEvent> = _events
 
     fun connect(url: String) {
         disconnect()
+        _error.value = null
         Log.d(TAG, "connecting to $url")
         val request = Request.Builder().url(url).build()
         ws = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 _connected.value = true
+                _error.value = null
                 Log.d(TAG, "connected to $url")
             }
 
@@ -92,11 +97,15 @@ class WebSocketClient(private val scope: CoroutineScope) {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 _connected.value = false
+                val msg = "Connection failed: ${t.message}"
+                _error.value = msg
                 Log.w(TAG, "connection failed to $url: ${t.message}")
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 _connected.value = false
+                val msg = if (reason.isNotBlank()) "Closed: $code - $reason" else "Closed: $code"
+                _error.value = msg
                 Log.d(TAG, "closed: $code $reason")
             }
         })
@@ -106,6 +115,7 @@ class WebSocketClient(private val scope: CoroutineScope) {
         ws?.cancel()
         ws = null
         _connected.value = false
+        // Keep error until next connect() call
     }
 
     private companion object {

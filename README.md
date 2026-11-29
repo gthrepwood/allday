@@ -9,9 +9,11 @@ A Material You 3 todo list for Android (Kotlin + Jetpack Compose).
 - Settings from a QR code: camera + QR scanning, configure `wsUrl`, `loginName`, and `password`.
 - Save / restore JSON files using the Storage Access Framework.
 - Dynamic colors (Android 12+), light/dark/system theme.
+- Undo delete: snackbar appears with count, auto-commits after 4 seconds.
+- Connection error dialog: click red dot to see WebSocket error details.
 
 ## QR Code Format
-The `Settings from QR` menu item processes the QR content scanned from the camera image
+The `Read Settings QR (camera)` menu item processes the QR content scanned from the camera image
 (`TodoViewModel.applyQr`). The expected format is a JSON object:
 
 ```json
@@ -33,28 +35,22 @@ obtained through the `/login` endpoint (`loginName` + `password`) and is sent in
 
 ## Build
 ```bash
-./build.sh              # or: ./gradlew :app:assembleDebug
+./gradlew :app:assembleDebug --console=plain
 ```
 APK: `app/build/outputs/apk/debug/app-debug.apk`
-
 
 ## Build release
 ```bash
 ./gradlew :app:bumpMinor --console=plain && ./gradlew :app:assembleRelease --console=plain
 ```
-APK: `app/build/outputs/apk/release/allday-release-1.10.apk`
+APK: `app/build/outputs/apk/release/allday-release-1.20.apk`
 
-# Compile and run in debug
-
-```sh
-for device in $(/home/crown/android-sdk/platform-tools/adb devices | awk '/^emulator-[0-9]+[[:space:]]+device$/{print $1}'); do if [ \"$(/home/crown/android-sdk/platform-tools/adb -s \"$device\" emu avd name | head -n 1 | tr -d '\\r')\" = \"todo_emulator\" ]; then echo \"INFO | Successfully reusing todo_emulator on $device\"; exit 0; fi; done; exec /home/crown/android-sdk/emulator/emulator -avd todo_emulator -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect
-
-./gradlew :app:assembleDebug && \
-adb install -r app/build/outputs/apk/debug/app-debug.apk && \
-adb shell am start -n com.gthrepwood.allday/.MainActivity
+## Run debug
+```bash
+./start.sh
 ```
 
 ## Debug crashes with logcat
 ```bash
-adb logcat | grep -iE "FATAL|Exception|AndroidRuntime|TodoListScreen|TodoViewModel"
+adb logcat | grep -iE "FATAL|Exception|AndroidRuntime|TodoListScreen|TodoViewModel|ApiWS"
 ```

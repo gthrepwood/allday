@@ -18,7 +18,12 @@ import com.gthrepwood.allday.data.TodoRepository
 import com.gthrepwood.allday.ws.ApiEvent
 import com.gthrepwood.allday.ws.WebSocketClient
 import com.gthrepwood.allday.ws.apiCollectionWsUrl
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,7 +46,8 @@ data class TodoUiState(
     val visible: List<Todo> = emptyList(),
     val showCompleted: Boolean = true,
     val connected: Boolean = false,
-    val refreshing: Boolean = false
+    val refreshing: Boolean = false,
+    val wsError: String? = null
 )
 
 fun visibleTodos(todos: List<Todo>, showCompleted: Boolean): List<Todo> =
@@ -71,20 +77,27 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
     private val _serverVersion = MutableStateFlow<String?>(null)
     val serverVersion: StateFlow<String?> = _serverVersion
 
+    /** Pending deletions: map of id -> Todo, with undo timer. */
+    private val _pendingDeletions = MutableStateFlow<Map<String, Todo>>(emptyMap())
+    val pendingDeletions: StateFlow<Map<String, Todo>> = _pendingDeletions
+    private var undoJob: Job? = null
+
     /** Single source of truth for the UI. `visible` is precomputed so the list never filters during recomposition. */
     val state: StateFlow<TodoUiState> =
         combine(
             repo.todos,
             settingsRepo.settings.map { it.showCompleted to it.sortOrder },
             ws.connected,
+            ws.error,
             refreshing
-        ) { todos, (showCompleted, sortOrder), connected, isRefreshing ->
+        ) { todos, (showCompleted, sortOrder), connected, wsError, isRefreshing ->
             TodoUiState(
                 todos = todos,
                 visible = sortTodos(visibleTodos(todos, showCompleted), sortOrder),
                 showCompleted = showCompleted,
                 connected = connected,
-                refreshing = isRefreshing
+                refreshing = isRefreshing,
+                wsError = wsError
             )
         }.distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodoUiState())
@@ -93,6 +106,9 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Incoming WebSocket change events, surfaced so the UI can show a popup. */
     val wsEvents: SharedFlow<ApiEvent> = ws.events
+
+    /** WebSocket error message, if any. */
+    val wsError: StateFlow<String?> = ws.error
 
     init {
         fun langFor(mode: LocaleMode): String = when (mode) {
@@ -122,7 +138,6 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         settingsRepo.settings
             .map { Triple(it.wsUrl, it.loginName, it.password) }
             .distinctUntilChanged()
-            .debounce(300) // avoid logging in / opening a socket on every keystroke
             .onEach { (url, login, password) ->
                 if (url.isBlank() || login.isBlank() || password.isBlank()) {
                     android.util.Log.d(TAG, "skip login: url=${url.isBlank()} login=${login.isBlank()} password=${password.isBlank()}")
@@ -250,10 +265,37 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(id: String) {
-        viewModelScope.launch {
-            repo.delete(id)
-            apiTarget()?.let { (base, token) -> runCatching { api.deleteTodo(base, token, id) } }
+        val todo = state.value.todos.find { it.id == id } ?: return
+        val current = _pendingDeletions.value
+        _pendingDeletions.value = current + (id to todo)
+
+        undoJob?.cancel()
+        undoJob = viewModelScope.launch {
+            delay(4000)
+            commitDeletions()
         }
+    }
+
+    fun undoDelete() {
+        undoJob?.cancel()
+        val current = _pendingDeletions.value
+        if (current.isNotEmpty()) {
+            val toRestore = current.values.toList()
+            viewModelScope.launch { toRestore.forEach { repo.upsert(it) } }
+            _pendingDeletions.value = emptyMap()
+        }
+    }
+
+    private fun commitDeletions() {
+        val toDelete = _pendingDeletions.value
+        if (toDelete.isEmpty()) return
+        viewModelScope.launch {
+            toDelete.keys.forEach { id ->
+                repo.delete(id)
+                apiTarget()?.let { (base, token) -> runCatching { api.deleteTodo(base, token, id) } }
+            }
+        }
+        _pendingDeletions.value = emptyMap()
     }
 
     fun removeCompleted() = viewModelScope.launch {
@@ -283,6 +325,10 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
     fun replaceAll(todos: List<Todo>) = viewModelScope.launch { repo.replaceAll(todos) }
 
     fun exportJson(): String = Json.export(state.value.todos)
+
+    fun exportSettings(): String = settingsRepo.exportSettings()
+
+    fun importSettings(jsonText: String) = settingsRepo.importSettings(jsonText)
 
     private fun applyEvent(event: ApiEvent) = viewModelScope.launch {
         val ds = datastore()

@@ -44,6 +44,7 @@
     <string name="cancel">Cancel</string>
     <string name="connected">Connected</string>
     <string name="disconnected">Disconnected</string>
+    <string name="connection_error">Connection Error</string>
     <string name="about_description">Real-time task list with a Material 3 UI, local storage and WebSocket sync.</string>
     <string name="about_version">Version: %1$s</string>
     <string name="about_server_version">Server: %1$s</string>

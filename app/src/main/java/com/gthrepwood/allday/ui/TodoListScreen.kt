@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -38,6 +39,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxState
@@ -51,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,9 +92,13 @@ fun TodoListScreen(
     onToggle: (Todo) -> Unit,
     onEdit: (Todo, String, String, String, Int) -> Unit,
     onDelete: (String) -> Unit,
+    onUndoDelete: () -> Unit,
+    pendingDeletions: Map<String, Todo>,
     onRefresh: () -> Unit
 ) {
     var showInput by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     Scaffold(
         topBar = {
@@ -99,14 +109,15 @@ fun TodoListScreen(
                         Icon(Icons.Default.Menu, stringResource(R.string.menu))
                     }
                 },
-                actions = { ConnectionDot(state.connected) }
+                actions = { ConnectionDot(state.connected, state.wsError) }
             )
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { showInput = !showInput }) {
                 Icon(Icons.Default.Add, stringResource(R.string.action_add))
             }
-        }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         Column(Modifier.padding(padding)) {
             if (showInput) {
@@ -136,8 +147,21 @@ fun TodoListScreen(
             }
         }
     }
+    // Show undo snackbar when items are pending deletion
+    LaunchedEffect(pendingDeletions) {
+        if (pendingDeletions.isNotEmpty()) {
+            val count = pendingDeletions.size
+            val result = snackbarHostState.showSnackbar(
+                message = "Undo: $count",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onUndoDelete()
+            }
+        }
+    }
 }
-
 
 
 @Composable
@@ -457,9 +481,10 @@ private fun DeleteBackground() {
 }
 
 @Composable
-private fun ConnectionDot(connected: Boolean) {
+private fun ConnectionDot(connected: Boolean, error: String?) {
     val color = if (connected) Color(0xFF4CAF50) else Color(0xFFF44336)
     val desc = stringResource(if (connected) R.string.connected else R.string.disconnected)
+    var showDialog by remember { mutableStateOf(false) }
     Box(
         Modifier
             .padding(horizontal = 8.dp)
@@ -467,5 +492,18 @@ private fun ConnectionDot(connected: Boolean) {
             .clip(CircleShape)
             .background(color)
             .semantics { contentDescription = desc }
+            .clickable(enabled = !connected && error != null) { showDialog = true }
     )
+    if (showDialog && !connected && error != null) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            confirmButton = {
+                FilledTonalButton(onClick = { showDialog = false }) {
+                    Text(stringResource(R.string.ok))
+                }
+            },
+            title = { Text(stringResource(R.string.connection_error)) },
+            text = { Text(error) }
+        )
+    }
 }

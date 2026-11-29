@@ -33,6 +33,42 @@ class SettingsRepository(context: Context) {
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<Settings> = _settings
 
+    /** Exports current settings as JSON string. */
+    fun exportSettings(): String = runCatching {
+        val s = _settings.value
+        JSONObject()
+            .put("wsUrl", s.wsUrl)
+            .put("loginName", s.loginName)
+            .put("password", s.password)
+            .put("list", s.list)
+            .put("showCompleted", s.showCompleted)
+            .put("sortOrder", s.sortOrder.name)
+            .put("theme", s.theme.name)
+            .put("locale", s.locale.name)
+            .put("todoCategory", s.todoCategory)
+            .toString()
+    }.getOrDefault("{}")
+
+    /** Imports settings from JSON string. */
+    fun importSettings(jsonText: String) = runCatching {
+        val o = JSONObject(jsonText)
+        val imported = Settings(
+            wsUrl = o.optString("wsUrl", ""),
+            loginName = o.optString("loginName", ""),
+            password = o.optString("password", ""),
+            list = o.optString("list", "list"),
+            showCompleted = o.optBoolean("showCompleted", true),
+            sortOrder = runCatching { SortOrder.valueOf(o.optString("sortOrder", "ADDED_AT")) }
+                .getOrDefault(SortOrder.ADDED_AT),
+            theme = runCatching { ThemeMode.valueOf(o.optString("theme", "SYSTEM")) }
+                .getOrDefault(ThemeMode.SYSTEM),
+            locale = runCatching { LocaleMode.valueOf(o.optString("locale", "DEVICE_DEFAULT")) }
+                .getOrDefault(LocaleMode.DEVICE_DEFAULT),
+            todoCategory = o.optString("todoCategory", "")
+        )
+        update { imported }
+    }.getOrDefault(Unit)
+
     private fun seedDefaultsFromAsset() {
         if (prefs.getInt(KEY_SEED_VERSION, 0) == SEED_VERSION) return
         val defaults = runCatching {
