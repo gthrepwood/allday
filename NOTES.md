@@ -1,36 +1,44 @@
-Android app: https://github.com/gthrepwood/allday
-Backend API Services: https://github.com/gthrepwood/allday_api
-Backend for WEB: https://github.com/gthrepwood/allday_web
+# allday Project Notes
 
-# web interface
+## Overview
 
-https://github.com/gthrepwood/allday_web
+- **Android app:** <https://github.com/gthrepwood/allday>
+- **Backend API:** <https://github.com/gthrepwood/allday_api>
+- **Web backend:** <https://github.com/gthrepwood/allday_web>
 
-http://192.168.100.227:8082/list
+## Web Interface
 
---> WebSocket + REST
---> go lang
+- Repository: <https://github.com/gthrepwood/allday_web>
+- Local URL: <http://192.168.100.227:8082/list>
+- Technologies:
+  - REST API
+  - WebSocket
+  - Go
 
-# android app
+## Android App
 
-https://github.com/gthrepwood/allday/releases/tag/android-1.0
+- Repository: <https://github.com/gthrepwood/allday>
+- Android 1.0 release: <https://github.com/gthrepwood/allday/releases/tag/android-1.0>
+- Technologies:
+  - REST API
+  - WebSocket
 
---> WebSocket + REST
+## Backend Server
 
-# backend server
+- API collection: <http://192.168.100.227:3002/crown/api_collection>
+- Technology:
+  - Go
+  - REST API
+  - Apache APISIX API Gateway: <https://github.com/apache/apisix>
 
-http://192.168.100.227:3002/crown/api_collection
+## Infrastructure
 
---> Working with apache apisix API Gateway (https://github.com/apache/apisix)
---> go lang
+- Hosted on an Unraid NAS using Docker
+- Dynamic DNS: <https://freeddns.dynu.com>
+- SWAG (Secure Web Application Gateway)
+  - ZeroSSL certificates
+- DNS: `192.168.100.227`
 
-# backend
+## Development
 
-* Unraid NAS with Docker images
-* Working DDNS : https://freeddns.dynu.com
-* SWAG (Secure Web Application Gateway)
-    * ZeroSSL
-
-# Vibe coding
-
-KILOCODE CLI
+- Vibe coding with Kilocode CLI
