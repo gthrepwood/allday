@@ -1,4 +1,15 @@
-# allday Project Notes
+# Allday Project Notes
+
+## Why
+
+Reason why it was created. I always used TODO app shared with family. Shopping, shared notes. 
+
+I used Wunderlist in past. Microsoft bought it. Killed it. Microsoft made Todo available to all. Now it's killing it. (make it only avaiable to enterprise users) .
+
+Tried: 
+- nextcloud todo: Free client it dumb, annoying, slow.
+- tasks.org: free with limitations. Lot of limitation.
+- Google Tasks: cannot share with people only if I log in with m,y account on every device
 
 ## Overview
 
