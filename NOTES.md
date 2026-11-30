@@ -1,3 +1,7 @@
+Android app: https://github.com/gthrepwood/allday
+Backend API Services: https://github.com/gthrepwood/allday_api
+Backend for WEB: https://github.com/gthrepwood/allday_web
+
 # web interface
 
 https://github.com/gthrepwood/allday_web
