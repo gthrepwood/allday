@@ -10,7 +10,10 @@ import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
@@ -29,6 +32,10 @@ fun AppDrawer(
     onScanQr: () -> Unit,
     onShowQr: () -> Unit,
     onRemoveCompleted: () -> Unit,
+    onToggleShowCompleted: () -> Unit,
+    showCompleted: Boolean,
+    onShare: () -> Unit,
+    onSearch: () -> Unit,
     onAbout: () -> Unit,
     onSettings: () -> Unit
 ) {
@@ -40,6 +47,14 @@ fun AppDrawer(
             modifier = Modifier.padding(16.dp)
         )
         DrawerItem(R.string.menu_remove_completed, Icons.Default.Delete, onRemoveCompleted)
+        DrawerItem(
+            labelRes = R.string.menu_show_completed,
+            icon = Icons.Default.Visibility,
+            onClick = onToggleShowCompleted,
+            selected = showCompleted
+        )
+        DrawerItem(R.string.menu_share, Icons.Default.Share, onShare)
+        DrawerItem(R.string.menu_search, Icons.Default.Search, onSearch)
         DrawerItem(R.string.menu_save, Icons.Default.Save, onSave)
         DrawerItem(R.string.menu_restore, Icons.Default.Restore, onRestore)
         DrawerItem(R.string.menu_qr, Icons.Default.QrCodeScanner, onScanQr)
@@ -50,11 +65,11 @@ fun AppDrawer(
 }
 
 @Composable
-private fun DrawerItem(labelRes: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun DrawerItem(labelRes: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, selected: Boolean = false) {
     NavigationDrawerItem(
         icon = { Icon(icon, contentDescription = null) },
         label = { Text(stringResource(labelRes)) },
-        selected = false,
+        selected = selected,
         onClick = onClick
     )
 }

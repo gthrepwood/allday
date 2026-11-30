@@ -1,5 +1,6 @@
 package com.gthrepwood.allday.ui
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +31,8 @@ import com.gthrepwood.allday.ui.theme.TodoTheme
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import java.util.Locale
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 @Composable
@@ -43,15 +46,10 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
         val context = LocalContext.current
 
         // Add items shared into this app from other applications (e.g. a link shared to this app).
-        var sharedText by remember { mutableStateOf<String?>(null) }
-        LaunchedEffect(Unit) {
-            val text = mainActivity.consumeSharedText()
-            if (text != null) sharedText = text
-        }
-        LaunchedEffect(sharedText) {
-            val text = sharedText
-            if (text.isNullOrBlank()) return@LaunchedEffect
-            viewModel.add(text.trim())
+        LaunchedEffect(mainActivity) {
+            mainActivity.sharedTexts.onEach { text ->
+                viewModel.add(text.trim())
+            }.launchIn(this)
         }
         LaunchedEffect(settings.locale) {
             val activity = context as? MainActivity ?: return@LaunchedEffect
@@ -67,6 +65,8 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
         }
 
         var showQr by remember { mutableStateOf(false) }
+        var showSearch by remember { mutableStateOf(false) }
+        var editTodoId by remember { mutableStateOf<String?>(null) }
 
         val settingsExportLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/json")
@@ -127,6 +127,19 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                         scope.launch { drawerState.close() }
                         viewModel.removeCompleted()
                     },
+                    onToggleShowCompleted = {
+                        scope.launch { drawerState.close() }
+                        viewModel.updateSettings { it.copy(showCompleted = !it.showCompleted) }
+                    },
+                    showCompleted = settings.showCompleted,
+                    onShare = {
+                        scope.launch { drawerState.close() }
+                        shareList(viewModel.exportJson(), context, settings.list)
+                    },
+                    onSearch = {
+                        scope.launch { drawerState.close() }
+                        showSearch = true
+                    },
                     onAbout = {
                         scope.launch { drawerState.close(); navController.navigate("about") }
                     },
@@ -157,16 +170,19 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                         onDelete = onDelete,
                         onUndoDelete = onUndoDelete,
                         pendingDeletions = pendingDeletions,
-                        onRefresh = { viewModel.refresh() }
+                        onRefresh = { viewModel.refresh() },
+                        editTodoId = editTodoId,
+                        onEditConsumed = { editTodoId = null }
                     )
                 }
                 composable("settings") {
                     val categories by viewModel.categories.collectAsStateWithLifecycle()
                     SettingsScreen(settings, categories, { navController.popBackStack() }, viewModel::updateSettings)
                 }
-composable("about") {
+                composable("about") {
                         val serverVersion by viewModel.serverVersion.collectAsStateWithLifecycle()
-                        AboutScreen({ navController.popBackStack() }, serverVersion)
+                        val webUrl by viewModel.webUrl.collectAsStateWithLifecycle()
+                        AboutScreen({ navController.popBackStack() }, serverVersion, webUrl)
                     }
             }
         }
@@ -174,5 +190,60 @@ composable("about") {
         if (showQr) {
             SettingsQrDialog(settings) { showQr = false }
         }
+
+        if (showSearch) {
+            SearchDialog(
+                todos = state.todos,
+                onOpen = { todo ->
+                    showSearch = false
+                    if (todo.done && !settings.showCompleted) {
+                        viewModel.updateSettings { it.copy(showCompleted = true) }
+                    }
+                    editTodoId = todo.id
+                },
+                onDismiss = { showSearch = false }
+            )
+        }
     }
+}
+
+private fun shareList(jsonText: String, context: android.content.Context, listName: String) {
+    val formatted = formatTodoList(jsonText, listName)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Todo list: $listName")
+        putExtra(Intent.EXTRA_TEXT, formatted)
+    }
+    context.startActivity(Intent.createChooser(intent, context.getString(R.string.menu_share)))
+}
+
+private fun formatTodoList(jsonText: String, listName: String): String {
+    val sb = StringBuilder()
+    sb.append("📋 $listName\n\n")
+    try {
+        val array = org.json.JSONArray(jsonText)
+        for (i in 0 until array.length()) {
+            val obj = array.getJSONObject(i)
+            val text = obj.optString("text", "")
+            val emoji = obj.optString("emoji", "")
+            val done = obj.optBoolean("done", false)
+            val notes = obj.optString("notes", "")
+            val created = obj.optLong("created", 0)
+            
+            val line = StringBuilder()
+            line.append("${i + 1}. ")
+            if (emoji.isNotBlank()) line.append("$emoji ")
+            line.append(text)
+            if (done) line.append(" ✓")
+            if (notes.isNotBlank()) line.append(" · $notes")
+            if (created > 0) {
+                val date = java.text.SimpleDateFormat("MM/dd/yyyy", Locale.getDefault()).format(java.util.Date(created))
+                line.append(" · $date")
+            }
+            sb.appendLine(line.toString())
+        }
+    } catch (e: Exception) {
+        sb.append("Error formatting list")
+    }
+    return sb.toString()
 }

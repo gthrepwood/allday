@@ -57,6 +57,21 @@ class ApiCollectionClient {
             }
         }
 
+    /** Returns the `web` URL from GET /settings (link to the web interface), or null. */
+    suspend fun getWebUrl(base: String, token: String): String? =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("$base/settings")
+                .header("Authorization", "Bearer $token")
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = if (response.isSuccessful) response.body?.string() else null
+                    ?: return@withContext null
+                runCatching { JSONObject(body).optString("web") }
+                    .getOrNull()?.takeIf { it.isNotBlank() }
+            }
+        }
+
     suspend fun loadTodos(base: String, token: String, key: String): List<Todo> =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()

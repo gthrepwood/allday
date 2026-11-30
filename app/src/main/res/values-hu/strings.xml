@@ -5,6 +5,11 @@
     <string name="menu_about">Névjegy</string>
     <string name="menu_settings">Beállítások</string>
     <string name="menu_remove_completed">Teljesített feladatok törlése</string>
+    <string name="menu_show_completed">Teljesített feladatok megjelenítése</string>
+    <string name="menu_share">Lista megosztása</string>
+    <string name="menu_search">Keresés</string>
+    <string name="search_hint">Keresés a feladatok között</string>
+    <string name="search_no_results">Nincs találat</string>
     <string name="menu_qr">Beállítások beolvasása QR-ból (kamera)</string>
     <string name="menu_show_qr">Beállítások QR megjelenítése</string>
     <string name="qr_unavailable">A QR-kód nem készíthető el</string>
@@ -43,8 +48,10 @@
     <string name="about_description">Valós idejű teendőlista Material 3 felülettel, helyi mentéssel és WebSocket szinkronizációval.</string>
     <string name="about_version">Verzió: %1$s</string>
     <string name="about_server_version">Szerver: %1$s</string>
+    <string name="about_web">Web: %1$s</string>
     <string name="about_developer">Fejlesztő: gthrepwood@gmail.com</string>
     <string name="todo_category">Teendő kategória</string>
     <string name="todo_category_none">Nincs</string>
     <string name="select_category_item">Válassz egy elemet a hozzáadáshoz</string>
+    <string name="completed_hidden">(%1$d. befejezett feladat)</string>
 </resources>

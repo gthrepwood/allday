@@ -8,6 +8,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gthrepwood.allday.data.LocaleMode
 import com.gthrepwood.allday.ui.TodoApp
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -16,10 +18,10 @@ class MainActivity : ComponentActivity() {
         private const val KEY_LOCALE = "locale"
     }
 
-    private var incomingShareText: String? = null
+    private val sharedTextFlow = MutableSharedFlow<String>(extraBufferCapacity = 10)
 
-    /** Returns and clears any text shared into this app from another application. */
-    fun consumeSharedText(): String? = incomingShareText?.also { incomingShareText = null }
+    /** Flow of texts shared into this app from other applications. */
+    val sharedTexts: SharedFlow<String> = sharedTextFlow
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -44,7 +46,7 @@ class MainActivity : ComponentActivity() {
                 ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
                 ?: intent.data?.toString()
             if (!text.isNullOrBlank()) {
-                incomingShareText = text
+                sharedTextFlow.tryEmit(text)
             }
         }
     }

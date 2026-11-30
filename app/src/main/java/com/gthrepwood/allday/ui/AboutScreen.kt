@@ -24,7 +24,7 @@ import com.gthrepwood.allday.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(onBack: () -> Unit, serverVersion: String? = null) {
+fun AboutScreen(onBack: () -> Unit, serverVersion: String? = null, webUrl: String? = null) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -52,6 +52,14 @@ fun AboutScreen(onBack: () -> Unit, serverVersion: String? = null) {
                 )
             }
             Text(stringResource(R.string.about_description), style = MaterialTheme.typography.bodyLarge)
+            if (!webUrl.isNullOrBlank()) {
+                Text(
+                    text = stringResource(R.string.about_web, webUrl),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable { uriHandler.openUri(webUrl) }
+                )
+            }
             Text(
                 text = stringResource(R.string.about_developer),
                 style = MaterialTheme.typography.bodyMedium,

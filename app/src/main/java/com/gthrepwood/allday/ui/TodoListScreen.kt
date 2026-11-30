@@ -3,6 +3,8 @@ package com.gthrepwood.allday.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -26,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,21 +68,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.ClickableText
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.gthrepwood.allday.R
 import com.gthrepwood.allday.TodoUiState
 import com.gthrepwood.allday.data.Json
 import com.gthrepwood.allday.data.Settings
 import com.gthrepwood.allday.data.Todo
 import com.gthrepwood.allday.data.TodoCategory
+import kotlinx.coroutines.launch
+import java.util.regex.Pattern
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,7 +107,9 @@ fun TodoListScreen(
     onDelete: (String) -> Unit,
     onUndoDelete: () -> Unit,
     pendingDeletions: Map<String, Todo>,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    editTodoId: String? = null,
+    onEditConsumed: () -> Unit = {}
 ) {
     var showInput by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -138,9 +153,26 @@ fun TodoListScreen(
                         Text(stringResource(R.string.empty_list), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    LazyColumn(Modifier.fillMaxSize()) {
-                        items(state.visible, key = { it.id }, contentType = { "todo" }) { todo ->
-                            TodoRow(todo, settings, categories, onToggle, onEdit, onDelete)
+                    val hiddenCompletedCount = state.todos.count { it.done } - state.visible.count { it.done }
+                    Column(Modifier.fillMaxSize()) {
+                        LazyColumn(Modifier
+                            .fillMaxSize()
+                            .weight(1f)
+                        ) {
+                            items(state.visible, key = { it.id }, contentType = { "todo" }) { todo ->
+                                TodoRow(todo, settings, categories, onToggle, onEdit, onDelete, pendingDeletions.contains(todo.id), startInEdit = editTodoId == todo.id, onEditStarted = onEditConsumed)
+                            }
+                        }
+                        if (hiddenCompletedCount > 0) {
+                            Text(
+                                text = stringResource(R.string.completed_hidden, hiddenCompletedCount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp)
+                                    .wrapContentWidth(Alignment.CenterHorizontally)
+                            )
                         }
                     }
                 }
@@ -216,17 +248,18 @@ private fun AddRow(
         Modifier
             .fillMaxWidth()
             .padding(8.dp)
-            .pointerInput(Unit) {
+            .pointerInput(isEdit) {
                 if (isEdit) {
+                    var accumulated = 0f
                     detectDragGestures(
-                        onDragStart = { },
+                        onDragStart = { accumulated = 0f },
                         onDrag = { change, dragAmount ->
-                            if (dragAmount.x < -50) { // Swipe right (back gesture)
-                                onCancel()
-                                change.consume()
-                            }
+                            accumulated += dragAmount.x
+                            change.consume()
                         },
-                        onDragEnd = { },
+                        onDragEnd = {
+                            if (accumulated < -50f || accumulated > 50f) onCancel()
+                        },
                         onDragCancel = { }
                     )
                 }
@@ -366,6 +399,71 @@ private val COLORS = listOf(
 
 private const val MAX_NOTES_CHARS = 30_000
 
+private val URL_PATTERN = Pattern.compile(
+    """(https?://[^\s]+)""",
+    Pattern.CASE_INSENSITIVE
+)
+
+private val EMAIL_PATTERN = Pattern.compile(
+    """([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})""",
+    Pattern.CASE_INSENSITIVE
+)
+
+@Composable
+private fun buildClickableText(text: String, context: Context): AnnotatedString {
+    return buildAnnotatedString {
+        var lastEnd = 0
+        val urlMatcher = URL_PATTERN.matcher(text)
+        val emailMatcher = EMAIL_PATTERN.matcher(text)
+        
+        // Collect all matches
+        val matches = mutableListOf<MatchInfo>()
+        while (urlMatcher.find()) {
+            matches.add(MatchInfo(urlMatcher.start(), urlMatcher.end(), urlMatcher.group(), "URL"))
+        }
+        while (emailMatcher.find()) {
+            matches.add(MatchInfo(emailMatcher.start(), emailMatcher.end(), emailMatcher.group(), "EMAIL"))
+        }
+        matches.sortBy { it.start }
+        
+        for (match in matches) {
+            if (match.start > lastEnd) {
+                append(text.substring(lastEnd, match.start))
+            }
+            withStyle(style = SpanStyle(
+                color = MaterialTheme.colorScheme.primary,
+                textDecoration = TextDecoration.Underline,
+                fontSize = 16.sp
+            )) {
+                append(match.value)
+            }
+            addStringAnnotation(
+                tag = "ACTION",
+                annotation = if (match.type == "URL") "OPEN_URL" else "OPEN_EMAIL",
+                start = length - match.value.length,
+                end = length
+            )
+            addStringAnnotation(
+                tag = match.type,
+                annotation = match.value,
+                start = length - match.value.length,
+                end = length
+            )
+            lastEnd = match.end
+        }
+        if (lastEnd < text.length) {
+            append(text.substring(lastEnd))
+        }
+    }
+}
+
+private data class MatchInfo(
+    val start: Int,
+    val end: Int,
+    val value: String,
+    val type: String // "URL" or "EMAIL"
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddCategoryDropdown(
@@ -406,8 +504,14 @@ private fun AddCategoryDropdown(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TodoRow(todo: Todo, settings: Settings, categories: List<TodoCategory>, onToggle: (Todo) -> Unit, onEdit: (Todo, String, String, String, Int) -> Unit, onDelete: (String) -> Unit) {
+private fun TodoRow(todo: Todo, settings: Settings, categories: List<TodoCategory>, onToggle: (Todo) -> Unit, onEdit: (Todo, String, String, String, Int) -> Unit, onDelete: (String) -> Unit, isPendingDeletion: Boolean, startInEdit: Boolean = false, onEditStarted: () -> Unit = {}) {
     var showEdit by remember { mutableStateOf(false) }
+    LaunchedEffect(startInEdit) {
+        if (startInEdit) {
+            showEdit = true
+            onEditStarted()
+        }
+    }
     val context = LocalContext.current
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
@@ -439,25 +543,40 @@ private fun TodoRow(todo: Todo, settings: Settings, categories: List<TodoCategor
                         }
                     )
                 },
-                headlineContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (todo.emoji.isNotBlank()) {
-                            Text(
-                                text = todo.emoji,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.padding(end = 4.dp)
+headlineContent = {
+                        val clickableText = buildClickableText(todo.text, context)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (todo.emoji.isNotBlank()) {
+                                Text(
+                                    text = todo.emoji,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.padding(end = 4.dp).graphicsLayer { alpha = if (isPendingDeletion) 0.5f else 1f }
+                                )
+                            }
+                            val textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = if (isPendingDeletion) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                else if (todo.color != 0) Color(todo.color)
+                                else if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                textDecoration = if (todo.done) TextDecoration.LineThrough else null
                             )
+                            ClickableText(
+                                text = clickableText,
+                                style = textStyle,
+                                modifier = if (isPendingDeletion) Modifier.graphicsLayer { alpha = 0.5f } else Modifier
+                            ) { _ -> }
+                            if (todo.notes.isNotBlank()) {
+                                Icon(
+                                    Icons.Default.Notes,
+                                    contentDescription = stringResource(R.string.notes),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(start = 4.dp)
+                                        .size(18.dp)
+                                        .graphicsLayer { alpha = if (isPendingDeletion) 0.5f else 1f }
+                                )
+                            }
                         }
-                        Text(
-                            text = "${todo.text}",
-                            // text = "${todo.text} (${todo.id})",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (todo.color != 0) Color(todo.color)
-                            else if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                            textDecoration = if (todo.done) TextDecoration.LineThrough else null
-                        )
-                    }
-                },
+                    },
                 leadingContent = {
                     Checkbox(checked = todo.done, onCheckedChange = { onToggle(todo) })
                 }

@@ -11,6 +11,11 @@ A Material You 3 todo list for Android (Kotlin + Jetpack Compose).
 - Dynamic colors (Android 12+), light/dark/system theme.
 - Undo delete: snackbar appears with count, auto-commits after 4 seconds.
 - Connection error dialog: click red dot to see WebSocket error details.
+- **Rich todo editing**: Notes, emoji, and color picker (tap "More" in add/edit dialog).
+- **Categories**: Predefined item lists selectable when adding new todos.
+- **Long-press to edit**, swipe right to cancel editing.
+- **Hidden completed counter**: When "Show completed" is off, shows "(N. completed task)" below the list.
+- **Clickable links**: URLs and email addresses in todo text are clickable.
 
 ## QR Code Format
 The `Read Settings QR (camera)` menu item processes the QR content scanned from the camera image

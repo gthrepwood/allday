@@ -77,6 +77,10 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
     private val _serverVersion = MutableStateFlow<String?>(null)
     val serverVersion: StateFlow<String?> = _serverVersion
 
+    /** Web interface URL from GET /settings, if available. */
+    private val _webUrl = MutableStateFlow<String?>(null)
+    val webUrl: StateFlow<String?> = _webUrl
+
     /** Pending deletions: map of id -> Todo, with undo timer. */
     private val _pendingDeletions = MutableStateFlow<Map<String, Todo>>(emptyMap())
     val pendingDeletions: StateFlow<Map<String, Todo>> = _pendingDeletions
@@ -142,6 +146,8 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
                 if (url.isBlank() || login.isBlank() || password.isBlank()) {
                     android.util.Log.d(TAG, "skip login: url=${url.isBlank()} login=${login.isBlank()} password=${password.isBlank()}")
                     barrierToken.value = ""
+                    _serverVersion.value = null
+                    _webUrl.value = null
                     ws.disconnect()
                     return@onEach
                 }
@@ -153,6 +159,7 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
                     android.util.Log.w(TAG, "login failed for '$login' at $base")
                     barrierToken.value = ""
                     _serverVersion.value = null
+                    _webUrl.value = null
                     ws.disconnect()
                     return@onEach
                 }
@@ -160,6 +167,11 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
                 barrierToken.value = loginResult.token
                 _serverVersion.value = loginResult.serverVersion
                 apiCollectionWsUrl(url, loginResult.token)?.let { ws.connect(it) } ?: ws.disconnect()
+                base?.let { b ->
+                    viewModelScope.launch {
+                        _webUrl.value = runCatching { api.getWebUrl(b, loginResult.token) }.getOrNull()
+                    }
+                }
                 base?.let { b ->
                     viewModelScope.launch {
                         runCatching { api.loadTodos(b, loginResult.token, settingsRepo.settings.value.list) }.getOrNull()
