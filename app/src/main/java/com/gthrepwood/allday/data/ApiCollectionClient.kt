@@ -57,6 +57,30 @@ class ApiCollectionClient {
             }
         }
 
+    /**
+     * Exchanges a Google ID token for a barrier (bearer) token via POST /login/google.
+     * The token is returned in the `AccesToken` field, or null on failure.
+     * Also extracts server version from the `version` field if present.
+     */
+    suspend fun loginWithGoogle(base: String, idToken: String): LoginResult? =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject()
+                .put("id_token", idToken)
+                .toString()
+            val request = Request.Builder()
+                .url("$base/login/google")
+                .post(body.toRequestBody(json))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = if (response.isSuccessful) response.body?.string() else null
+                    ?: return@withContext null
+                val jsonResponse = runCatching { JSONObject(text) }.getOrNull() ?: return@withContext null
+                val token = jsonResponse.optString("AccesToken").takeIf { it.isNotBlank() } ?: return@withContext null
+                val serverVersion = jsonResponse.optString("Version").takeIf { it.isNotBlank() }
+                LoginResult(token, serverVersion)
+            }
+        }
+
     /** Returns the `web` URL from GET /settings (link to the web interface), or null. */
     suspend fun getWebUrl(base: String, token: String): String? =
         withContext(Dispatchers.IO) {

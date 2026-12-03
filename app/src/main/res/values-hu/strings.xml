@@ -54,4 +54,14 @@
     <string name="todo_category_none">Nincs</string>
     <string name="select_category_item">Válassz egy elemet a hozzáadáshoz</string>
     <string name="completed_hidden">(%1$d. befejezett feladat)</string>
+    <string name="google_sign_in">Bejelentkezés Google-lel</string>
+    <string name="google_sign_in_button">Bejelentkezés Google-lel</string>
+    <string name="google_sign_out">Kijelentkezés</string>
+    <string name="google_sign_in_failed">Google bejelentkezés sikertelen</string>
+    <string name="google_sign_in_cancelled">Google bejelentkezés megszakítva</string>
+    <string name="google_client_id">Google Kliensazonosító</string>
+    <string name="google_client_id_placeholder">A szerver OAuth kliensazonosítója</string>
+    <string name="google_sign_in_result">Google Bejelentkezés Eredménye</string>
+    <string name="google_sign_in_steps">Google Bejelentkezés Lépései</string>
+    <string name="ok">OK</string>
 </resources>

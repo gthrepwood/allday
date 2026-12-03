@@ -7,5 +7,7 @@
   "sortOrder": "ADDED_AT",
   "theme": "SYSTEM",
   "locale": "DEVICE_DEFAULT",
-  "todoCategory": ""
+  "todoCategory": "",
+  "googleIdToken": "",
+  "googleClientId": "430713993779-4g0k0hvnuphusg4uvub36j0b5vdqgskm.apps.googleusercontent.com"
 }

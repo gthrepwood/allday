@@ -1,12 +1,14 @@
 package com.gthrepwood.allday
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import com.gthrepwood.allday.data.ApiCollectionClient
+import com.gthrepwood.allday.data.ApiCollectionClient.LoginResult
 import com.gthrepwood.allday.data.Json
 import com.gthrepwood.allday.data.Settings
 import com.gthrepwood.allday.data.SortOrder
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 
@@ -48,6 +51,13 @@ data class TodoUiState(
     val connected: Boolean = false,
     val refreshing: Boolean = false,
     val wsError: String? = null
+)
+
+data class Credentials(
+    val url: String,
+    val login: String,
+    val password: String,
+    val googleIdToken: String
 )
 
 fun visibleTodos(todos: List<Todo>, showCompleted: Boolean): List<Todo> =
@@ -108,6 +118,12 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
 
     val settings: StateFlow<Settings> = settingsRepo.settings
 
+    /** True when credentials (username+password or Google ID token) are configured. */
+    val isLoggedIn: StateFlow<Boolean> = settings.map { s ->
+        (s.loginName.isNotBlank() && s.password.isNotBlank()) || s.googleIdToken.isNotBlank()
+    }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     /** Incoming WebSocket change events, surfaced so the UI can show a popup. */
     val wsEvents: SharedFlow<ApiEvent> = ws.events
 
@@ -140,33 +156,50 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
             .launchIn(viewModelScope)
 
         settingsRepo.settings
-            .map { Triple(it.wsUrl, it.loginName, it.password) }
+            .map { Credentials(it.wsUrl, it.loginName, it.password, it.googleIdToken) }
             .distinctUntilChanged()
-            .onEach { (url, login, password) ->
-                if (url.isBlank() || login.isBlank() || password.isBlank()) {
-                    android.util.Log.d(TAG, "skip login: url=${url.isBlank()} login=${login.isBlank()} password=${password.isBlank()}")
-                    barrierToken.value = ""
-                    _serverVersion.value = null
-                    _webUrl.value = null
-                    ws.disconnect()
-                    return@onEach
-                }
-                val base = api.httpBase(url)
-                // Exchange credentials for a barrier token on first start (and whenever they change).
-                android.util.Log.d(TAG, "POST $base/login as '$login'")
-                val loginResult = base?.let { runCatching { api.login(it, login, password) }.getOrNull() }
+            .onEach { creds ->
+                val hasCredentials = (creds.login.isNotBlank() && creds.password.isNotBlank()) || creds.googleIdToken.isNotBlank()
+                if (creds.url.isBlank() || !hasCredentials) {
+                android.util.Log.d(TAG, "skip login: url=${creds.url.isBlank()} login=${creds.login.isBlank()} password=${creds.password.isBlank()} google=${creds.googleIdToken.isBlank()}")
+                barrierToken.value = ""
+                _serverVersion.value = null
+                _webUrl.value = null
+                ws.disconnect()
+                return@onEach
+            }
+            val base = api.httpBase(creds.url)
+            var loginResult: LoginResult? = null
+            if (creds.googleIdToken.isNotBlank()) {
+                // Use Google Sign-In
+                android.util.Log.d(TAG, "POST $base/login/google with Google ID token")
+                loginResult = base?.let { runCatching { api.loginWithGoogle(it, creds.googleIdToken) }.getOrNull() }
                 if (loginResult == null) {
-                    android.util.Log.w(TAG, "login failed for '$login' at $base")
+                    android.util.Log.w(TAG, "Google login failed at $base")
                     barrierToken.value = ""
                     _serverVersion.value = null
                     _webUrl.value = null
                     ws.disconnect()
                     return@onEach
                 }
-                android.util.Log.d(TAG, "login ok for '$login'")
-                barrierToken.value = loginResult.token
-                _serverVersion.value = loginResult.serverVersion
-                apiCollectionWsUrl(url, loginResult.token)?.let { ws.connect(it) } ?: ws.disconnect()
+                android.util.Log.d(TAG, "Google login ok")
+            } else {
+                // Use username/password
+                android.util.Log.d(TAG, "POST $base/login as '${creds.login}'")
+                loginResult = base?.let { runCatching { api.login(it, creds.login, creds.password) }.getOrNull() }
+                if (loginResult == null) {
+                    android.util.Log.w(TAG, "login failed for '${creds.login}' at $base")
+                    barrierToken.value = ""
+                    _serverVersion.value = null
+                    _webUrl.value = null
+                    ws.disconnect()
+                    return@onEach
+                }
+                android.util.Log.d(TAG, "login ok for '${creds.login}'")
+            }
+            barrierToken.value = loginResult.token
+            _serverVersion.value = loginResult.serverVersion
+            apiCollectionWsUrl(creds.url, loginResult.token)?.let { ws.connect(it) } ?: ws.disconnect()
                 base?.let { b ->
                     viewModelScope.launch {
                         _webUrl.value = runCatching { api.getWebUrl(b, loginResult.token) }.getOrNull()

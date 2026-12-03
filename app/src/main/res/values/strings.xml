@@ -59,4 +59,18 @@
     <string name="todo_category_none">None</string>
     <string name="select_category_item">Select an item to add</string>
     <string name="completed_hidden">(%1$d. completed task)</string>
+    <string name="google_sign_in">Sign in with Google</string>
+    <string name="google_sign_in_button">Sign in with Google</string>
+    <string name="google_sign_out">Sign out</string>
+    <string name="google_sign_in_failed">Google Sign-In failed</string>
+    <string name="google_sign_in_cancelled">Google Sign-In cancelled</string>
+    <string name="google_client_id">Google Client ID</string>
+    <string name="google_client_id_placeholder">Your server OAuth client ID</string>
+    <string name="google_sign_in_result">Google Sign-In Result</string>
+    <string name="google_sign_in_steps">Google Sign-In Steps</string>
+    <string name="google_sign_in_description">Sign in with your Google account to sync tasks across devices.</string>
+    <string name="google_sign_in_success">Signed in</string>
+    <string name="google_client_id_missing">Google Client ID is not configured. Open Settings and set it first.</string>
+    <string name="google_sign_in_error">Sign-in error</string>
+    <string name="back_to_settings">Back to settings</string>
 </resources>

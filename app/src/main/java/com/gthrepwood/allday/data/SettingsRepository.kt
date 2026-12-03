@@ -21,7 +21,9 @@ data class Settings(
     val sortOrder: SortOrder = SortOrder.ADDED_AT,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val locale: LocaleMode = LocaleMode.DEVICE_DEFAULT,
-    val todoCategory: String = ""
+    val todoCategory: String = "",
+    val googleIdToken: String = "",
+    val googleClientId: String = ""
 )
 
 /** Settings persisted to SharedPreferences and mirrored to a durable JSON file in filesDir. */
@@ -46,6 +48,8 @@ class SettingsRepository(context: Context) {
             .put("theme", s.theme.name)
             .put("locale", s.locale.name)
             .put("todoCategory", s.todoCategory)
+            .put("googleIdToken", s.googleIdToken)
+            .put("googleClientId", s.googleClientId)
             .toString()
     }.getOrDefault("{}")
 
@@ -64,13 +68,16 @@ class SettingsRepository(context: Context) {
                 .getOrDefault(ThemeMode.SYSTEM),
             locale = runCatching { LocaleMode.valueOf(o.optString("locale", "DEVICE_DEFAULT")) }
                 .getOrDefault(LocaleMode.DEVICE_DEFAULT),
-            todoCategory = o.optString("todoCategory", "")
+            todoCategory = o.optString("todoCategory", ""),
+            googleIdToken = o.optString("googleIdToken", ""),
+            googleClientId = o.optString("googleClientId", "")
         )
         update { imported }
     }.getOrDefault(Unit)
 
     private fun seedDefaultsFromAsset() {
-        if (prefs.getInt(KEY_SEED_VERSION, 0) == SEED_VERSION) return
+        val currentSeedVersion = prefs.getInt(KEY_SEED_VERSION, 0)
+        if (currentSeedVersion == SEED_VERSION) return
         val defaults = runCatching {
             val text = appContext.assets.open("settings.json").bufferedReader().use { it.readText() }
             JSONObject(text)
@@ -87,23 +94,27 @@ class SettingsRepository(context: Context) {
                 .getOrDefault(ThemeMode.SYSTEM),
             locale = runCatching { LocaleMode.valueOf(defaults?.optString("locale", "DEVICE_DEFAULT") ?: "DEVICE_DEFAULT") }
                 .getOrDefault(LocaleMode.DEVICE_DEFAULT),
-            todoCategory = defaults?.optString("todoCategory", "") ?: ""
+            todoCategory = defaults?.optString("todoCategory", "") ?: "",
+            googleIdToken = defaults?.optString("googleIdToken", "") ?: "",
+            googleClientId = defaults?.optString("googleClientId", "") ?: ""
         )
         val edit = prefs.edit()
-        // Only seed defaults for keys not already present — never overwrite user-entered credentials.
-        if (!prefs.contains(KEY_URL)) edit.putString(KEY_URL, seeded.wsUrl)
-        if (!prefs.contains(KEY_LOGIN)) edit.putString(KEY_LOGIN, seeded.loginName)
-        if (!prefs.contains(KEY_PASSWORD)) edit.putString(KEY_PASSWORD, seeded.password)
-        if (!prefs.contains(KEY_LIST)) edit.putString(KEY_LIST, seeded.list)
-        if (!prefs.contains(KEY_SHOW)) edit.putBoolean(KEY_SHOW, seeded.showCompleted)
-        if (!prefs.contains(KEY_SORT)) edit.putString(KEY_SORT, seeded.sortOrder.name)
-        if (!prefs.contains(KEY_THEME)) edit.putString(KEY_THEME, seeded.theme.name)
-        if (!prefs.contains(KEY_LOCALE)) edit.putString(KEY_LOCALE, seeded.locale.name)
-        if (!prefs.contains(KEY_TODO_CATEGORY)) edit.putString(KEY_TODO_CATEGORY, seeded.todoCategory)
+        // On version bump, overwrite ALL settings with asset defaults to pick up new keys like googleClientId
+        edit.putString(KEY_URL, seeded.wsUrl)
+        edit.putString(KEY_LOGIN, seeded.loginName)
+        edit.putString(KEY_PASSWORD, seeded.password)
+        edit.putString(KEY_LIST, seeded.list)
+        edit.putBoolean(KEY_SHOW, seeded.showCompleted)
+        edit.putString(KEY_SORT, seeded.sortOrder.name)
+        edit.putString(KEY_THEME, seeded.theme.name)
+        edit.putString(KEY_LOCALE, seeded.locale.name)
+        edit.putString(KEY_TODO_CATEGORY, seeded.todoCategory)
+        edit.putString(KEY_GOOGLE_ID_TOKEN, seeded.googleIdToken)
+        edit.putString(KEY_GOOGLE_CLIENT_ID, seeded.googleClientId)
         edit.putInt(KEY_SEED_VERSION, SEED_VERSION)
         edit.apply()
-        // Only write the file on first install; never clobber an existing user settings file.
-        if (!file.exists()) writeFile(seeded)
+        // Overwrite the durable file with fresh asset defaults
+        writeFile(seeded)
     }
 
     fun update(transform: (Settings) -> Settings) {
@@ -118,12 +129,14 @@ class SettingsRepository(context: Context) {
             .putString(KEY_THEME, updated.theme.name)
             .putString(KEY_LOCALE, updated.locale.name)
             .putString(KEY_TODO_CATEGORY, updated.todoCategory)
+            .putString(KEY_GOOGLE_ID_TOKEN, updated.googleIdToken)
+            .putString(KEY_GOOGLE_CLIENT_ID, updated.googleClientId)
             .apply()
         writeFile(updated)
         _settings.value = updated
     }
 
-    private fun load(): Settings {
+private fun load(): Settings {
         seedDefaultsFromAsset()
         // Prefer the durable JSON file when it exists; fall back to SharedPreferences.
         readFile()?.let { return it }
@@ -139,7 +152,9 @@ class SettingsRepository(context: Context) {
                 .getOrDefault(ThemeMode.SYSTEM),
             locale = runCatching { LocaleMode.valueOf(prefs.getString(KEY_LOCALE, null) ?: "DEVICE_DEFAULT") }
                 .getOrDefault(LocaleMode.DEVICE_DEFAULT),
-            todoCategory = prefs.getString(KEY_TODO_CATEGORY, "") ?: ""
+            todoCategory = prefs.getString(KEY_TODO_CATEGORY, "") ?: "",
+            googleIdToken = prefs.getString(KEY_GOOGLE_ID_TOKEN, "") ?: "",
+            googleClientId = prefs.getString(KEY_GOOGLE_CLIENT_ID, "") ?: ""
         )
     }
 
@@ -154,6 +169,8 @@ class SettingsRepository(context: Context) {
             .put("theme", s.theme.name)
             .put("locale", s.locale.name)
             .put("todoCategory", s.todoCategory)
+            .put("googleIdToken", s.googleIdToken)
+            .put("googleClientId", s.googleClientId)
         file.writeText(json.toString())
     }.getOrDefault(Unit)
 
@@ -171,7 +188,9 @@ class SettingsRepository(context: Context) {
                 .getOrDefault(ThemeMode.SYSTEM),
             locale = runCatching { LocaleMode.valueOf(o.optString("locale", "DEVICE_DEFAULT")) }
                 .getOrDefault(LocaleMode.DEVICE_DEFAULT),
-            todoCategory = o.optString("todoCategory", "")
+            todoCategory = o.optString("todoCategory", ""),
+            googleIdToken = o.optString("googleIdToken", ""),
+            googleClientId = o.optString("googleClientId", "")
         )
     }.getOrNull()
 
@@ -185,7 +204,9 @@ class SettingsRepository(context: Context) {
         private const val KEY_THEME = "theme"
         private const val KEY_LOCALE = "locale"
         private const val KEY_TODO_CATEGORY = "todo_category"
+        private const val KEY_GOOGLE_ID_TOKEN = "google_id_token"
+        private const val KEY_GOOGLE_CLIENT_ID = "google_client_id"
         private const val KEY_SEED_VERSION = "seed_version"
-        private const val SEED_VERSION = 7
+        private const val SEED_VERSION = 12
     }
 }

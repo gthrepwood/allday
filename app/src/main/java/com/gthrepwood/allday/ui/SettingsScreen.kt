@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -28,12 +31,15 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -47,6 +53,9 @@ import com.gthrepwood.allday.data.Settings
 import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.ThemeMode
 import com.gthrepwood.allday.data.TodoCategory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,7 +63,8 @@ fun SettingsScreen(
     settings: Settings,
     categories: List<TodoCategory>,
     onBack: () -> Unit,
-    onUpdate: ((Settings) -> Settings) -> Unit
+    onUpdate: ((Settings) -> Settings) -> Unit,
+    onSignIn: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedCategoryName = settings.todoCategory.takeIf { it.isNotBlank() } ?: stringResource(R.string.todo_category_none)
@@ -70,6 +80,10 @@ fun SettingsScreen(
     var theme by remember { mutableStateOf(settings.theme) }
     var locale by remember { mutableStateOf(settings.locale) }
     var todoCategory by remember { mutableStateOf(settings.todoCategory) }
+    var googleClientId by remember { mutableStateOf(settings.googleClientId) }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     Scaffold(
         topBar = {
@@ -116,7 +130,8 @@ fun SettingsScreen(
                                         sortOrder = sortOrder,
                                         theme = theme,
                                         locale = locale,
-                                        todoCategory = todoCategory
+                                        todoCategory = todoCategory,
+                                        googleClientId = googleClientId
                                     )
                                 }
                                 onBack()
@@ -160,6 +175,32 @@ fun SettingsScreen(
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
             )
+
+            // Google Sign-In section (opens the separate Google login screen)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.google_sign_in), style = MaterialTheme.typography.titleMedium)
+                Button(
+                    onClick = onSignIn,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.google_sign_in_button))
+                }
+                if (settings.googleIdToken.isNotBlank()) {
+                    Text(
+                        text = context.getString(R.string.google_sign_in) + " ✓",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                if (settings.googleClientId.isBlank()) {
+                    Text(
+                        text = stringResource(R.string.google_client_id_missing),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+
             OutlinedTextField(
                 value = listName,
                 onValueChange = { listName = it },

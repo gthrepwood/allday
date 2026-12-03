@@ -64,6 +64,20 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
             }
         }
 
+        // Redirect to Google login when not logged in and we are at the list (start) destination.
+        val isLoggedIn by viewModel.isLoggedIn.collectAsStateWithLifecycle()
+        var currentRoute by remember { mutableStateOf(navController.currentBackStackEntry?.destination?.route ?: "") }
+        LaunchedEffect(Unit) {
+            navController.addOnDestinationChangedListener { _, _, _ ->
+                currentRoute = navController.currentBackStackEntry?.destination?.route ?: ""
+            }
+        }
+        LaunchedEffect(isLoggedIn, currentRoute) {
+            if (!isLoggedIn && currentRoute == "list") {
+                navController.navigate("login")
+            }
+        }
+
         var showQr by remember { mutableStateOf(false) }
         var showSearch by remember { mutableStateOf(false) }
         var editTodoId by remember { mutableStateOf<String?>(null) }
@@ -175,10 +189,31 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                         onEditConsumed = { editTodoId = null }
                     )
                 }
-                composable("settings") {
-                    val categories by viewModel.categories.collectAsStateWithLifecycle()
-                    SettingsScreen(settings, categories, { navController.popBackStack() }, viewModel::updateSettings)
-                }
+composable("settings") {
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
+    SettingsScreen(settings, categories, { navController.popBackStack() }, viewModel::updateSettings) {
+        navController.navigate("login")
+    }
+}
+composable("login") {
+    val settingsSnapshot by viewModel.settings.collectAsStateWithLifecycle()
+    GoogleLoginScreen(
+        googleClientId = settingsSnapshot.googleClientId,
+        onLoginSuccess = { account ->
+            val idToken = account.idToken ?: ""
+            val email = account.email ?: ""
+            viewModel.updateSettings { it.copy(
+                googleIdToken = idToken,
+                loginName = if (email.isNotBlank()) email else it.loginName
+            )}
+            navController.popBackStack()
+        },
+        onLoginError = { error ->
+            android.util.Log.e("TodoApp", "Google login error: $error")
+        },
+        onBack = { navController.popBackStack() }
+    )
+}
                 composable("about") {
                         val serverVersion by viewModel.serverVersion.collectAsStateWithLifecycle()
                         val webUrl by viewModel.webUrl.collectAsStateWithLifecycle()
