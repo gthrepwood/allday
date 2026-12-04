@@ -16,4 +16,9 @@ class TodoRepository(context: Context) {
         dao.clear()
         dao.upsertAll(todos)
     }
+
+    /** Merges server items into the local cache without clearing local-only entries. */
+    suspend fun merge(todos: List<Todo>) {
+        dao.upsertAll(todos)
+    }
 }

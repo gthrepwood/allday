@@ -9,6 +9,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import com.gthrepwood.allday.data.ColorTheme
 import com.gthrepwood.allday.data.ThemeMode
 
 private val LightColors = lightColorScheme(
@@ -23,18 +24,27 @@ private val DarkColors = darkColorScheme(
 )
 
 @Composable
-fun TodoTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
+fun TodoTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, colorTheme: ColorTheme = ColorTheme.PURPLE, content: @Composable () -> Unit) {
     val dark = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
     val context = LocalContext.current
+    val palette = colorTheme.palette()
     val colors = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> DarkColors
-        else -> LightColors
+        dark -> darkColorScheme(
+            primary = palette.darkPrimary,
+            secondary = palette.darkSecondary,
+            tertiary = palette.darkTertiary
+        )
+        else -> lightColorScheme(
+            primary = palette.lightPrimary,
+            secondary = palette.lightSecondary,
+            tertiary = palette.lightTertiary
+        )
     }
     MaterialTheme(colorScheme = colors, typography = Typography, content = content)
 }

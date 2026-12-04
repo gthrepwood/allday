@@ -120,6 +120,9 @@ fun GoogleLoginScreen(
         signInSteps = listOf("⏳ Google Sign-In started")
         showStepsDialog = true
         scope.launch {
+            // Sign out first so the account chooser appears every time instead of
+            // silently reusing the previously selected Google account.
+            runCatching { googleSignInClient.signOut() }
             signInLauncher.launch(googleSignInClient.signInIntent)
         }
     }

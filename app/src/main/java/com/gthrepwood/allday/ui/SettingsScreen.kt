@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,6 +23,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,8 +51,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gthrepwood.allday.R
+import com.gthrepwood.allday.data.ColorTheme
 import com.gthrepwood.allday.data.Json
 import com.gthrepwood.allday.data.LocaleMode
+import com.gthrepwood.allday.ui.theme.emoji
+import com.gthrepwood.allday.ui.theme.palette
 import com.gthrepwood.allday.data.Settings
 import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.ThemeMode
@@ -64,9 +71,12 @@ fun SettingsScreen(
     categories: List<TodoCategory>,
     onBack: () -> Unit,
     onUpdate: ((Settings) -> Settings) -> Unit,
-    onSignIn: () -> Unit
+    onSignIn: () -> Unit,
+    onLogout: () -> Unit,
+    isAuthorized: Boolean
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var showLoggedOutDialog by remember { mutableStateOf(false) }
     val selectedCategoryName = settings.todoCategory.takeIf { it.isNotBlank() } ?: stringResource(R.string.todo_category_none)
     val noneCategoryName = stringResource(R.string.todo_category_none)
 
@@ -74,10 +84,9 @@ fun SettingsScreen(
     var wsUrl by remember { mutableStateOf(settings.wsUrl) }
     var loginName by remember { mutableStateOf(settings.loginName) }
     var password by remember { mutableStateOf(settings.password) }
-    var listName by remember { mutableStateOf(settings.list) }
-    var showCompleted by remember { mutableStateOf(settings.showCompleted) }
     var sortOrder by remember { mutableStateOf(settings.sortOrder) }
     var theme by remember { mutableStateOf(settings.theme) }
+    var colorTheme by remember { mutableStateOf(settings.colorTheme) }
     var locale by remember { mutableStateOf(settings.locale) }
     var todoCategory by remember { mutableStateOf(settings.todoCategory) }
     var googleClientId by remember { mutableStateOf(settings.googleClientId) }
@@ -105,10 +114,9 @@ fun SettingsScreen(
                                 wsUrl = settings.wsUrl
                                 loginName = settings.loginName
                                 password = settings.password
-                                listName = settings.list
-                                showCompleted = settings.showCompleted
                                 sortOrder = settings.sortOrder
                                 theme = settings.theme
+                                colorTheme = settings.colorTheme
                                 locale = settings.locale
                                 todoCategory = settings.todoCategory
                                 onBack()
@@ -125,10 +133,9 @@ fun SettingsScreen(
                                         wsUrl = wsUrl,
                                         loginName = loginName,
                                         password = password,
-                                        list = listName,
-                                        showCompleted = showCompleted,
                                         sortOrder = sortOrder,
                                         theme = theme,
+                                        colorTheme = colorTheme,
                                         locale = locale,
                                         todoCategory = todoCategory,
                                         googleClientId = googleClientId
@@ -151,6 +158,7 @@ fun SettingsScreen(
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            SectionHeader(stringResource(R.string.section_login))
             OutlinedTextField(
                 value = wsUrl,
                 onValueChange = { wsUrl = it },
@@ -164,26 +172,43 @@ fun SettingsScreen(
                 onValueChange = { loginName = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
+                readOnly = settings.googleIdToken.isNotBlank(),
                 label = { Text(stringResource(R.string.login_name)) }
             )
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(stringResource(R.string.password)) },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-            )
+            if (settings.googleIdToken.isBlank()) {
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.password)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+            }
 
-            // Google Sign-In section (opens the separate Google login screen)
+            SectionHeader(stringResource(R.string.section_google_sign_in))
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.google_sign_in), style = MaterialTheme.typography.titleMedium)
-                Button(
-                    onClick = onSignIn,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(R.string.google_sign_in_button))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onSignIn,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.google_sign_in_button))
+                    }
+                    if (settings.googleIdToken.isNotBlank()) {
+                        Button(
+                            onClick = {
+                                onLogout()
+                                loginName = ""
+                                password = ""
+                                showLoggedOutDialog = true
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(stringResource(R.string.log_out))
+                        }
+                    }
                 }
                 if (settings.googleIdToken.isNotBlank()) {
                     Text(
@@ -201,40 +226,29 @@ fun SettingsScreen(
                 }
             }
 
-            OutlinedTextField(
-                value = listName,
-                onValueChange = { listName = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(stringResource(R.string.list)) }
-            )
-
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(stringResource(R.string.show_completed))
-                Switch(
-                    checked = showCompleted,
-                    onCheckedChange = { showCompleted = it }
-                )
-            }
-
-            Text(stringResource(R.string.sort_order), style = MaterialTheme.typography.titleMedium)
+            SectionHeader(stringResource(R.string.section_order))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SortChip(SortOrder.NAME, sortOrder, R.string.sort_name) { sortOrder = it }
                 SortChip(SortOrder.ADDED_AT, sortOrder, R.string.sort_added_at) { sortOrder = it }
             }
 
-            Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleMedium)
+            SectionHeader(stringResource(R.string.section_appearance))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeChip(ThemeMode.SYSTEM, theme, R.string.theme_system) { theme = it }
                 ThemeChip(ThemeMode.LIGHT, theme, R.string.theme_light) { theme = it }
                 ThemeChip(ThemeMode.DARK, theme, R.string.theme_dark) { theme = it }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ColorThemeChip(ColorTheme.PURPLE, colorTheme) { colorTheme = it }
+                ColorThemeChip(ColorTheme.BLUE, colorTheme) { colorTheme = it }
+                ColorThemeChip(ColorTheme.GREEN, colorTheme) { colorTheme = it }
+                ColorThemeChip(ColorTheme.PINK, colorTheme) { colorTheme = it }
+                ColorThemeChip(ColorTheme.ORANGE, colorTheme) { colorTheme = it }
+                ColorThemeChip(ColorTheme.TEAL, colorTheme) { colorTheme = it }
+                ColorThemeChip(ColorTheme.INDIGO, colorTheme) { colorTheme = it }
+                ColorThemeChip(ColorTheme.RED, colorTheme) { colorTheme = it }
+            }
 
-            Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LanguageChip(LocaleMode.DEVICE_DEFAULT, locale, R.string.language_device_default) { locale = it }
                 LanguageChip(LocaleMode.EN, locale, R.string.language_en) { locale = it }
@@ -242,7 +256,7 @@ fun SettingsScreen(
                 LanguageChip(LocaleMode.ZH, locale, R.string.language_zh) { locale = it }
             }
 
-            Text(stringResource(R.string.todo_category), style = MaterialTheme.typography.titleMedium)
+            SectionHeader(stringResource(R.string.section_categories))
             CategoryDropdown(
                 categories = categories,
                 selectedName = todoCategory.takeIf { it.isNotBlank() } ?: noneCategoryName,
@@ -254,6 +268,19 @@ fun SettingsScreen(
                 expanded = expanded,
                 onExpandedChange = { expanded = it }
             )
+
+            if (showLoggedOutDialog) {
+                AlertDialog(
+                    onDismissRequest = { showLoggedOutDialog = false },
+                    confirmButton = {
+                        FilledTonalButton(onClick = { showLoggedOutDialog = false }) {
+                            Text(stringResource(R.string.ok))
+                        }
+                    },
+                    title = { Text(stringResource(R.string.logged_out_title)) },
+                    text = { Text(stringResource(R.string.logged_out_message)) }
+                )
+            }
         }
     }
 }
@@ -325,6 +352,29 @@ private fun ThemeChip(
         onClick = { onSelect(mode) },
         label = { Text(stringResource(labelRes)) }
     )
+}
+
+@Composable
+private fun ColorThemeChip(
+    mode: ColorTheme,
+    selected: ColorTheme,
+    onSelect: (ColorTheme) -> Unit
+) {
+    val activeColor = if (mode == selected) mode.palette().lightPrimary else MaterialTheme.colorScheme.surfaceContainerHighest
+    Box(
+        modifier = Modifier
+            .width(44.dp)
+            .height(44.dp)
+            .background(activeColor)
+            .clickable(onClick = { onSelect(mode) }),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = mode.emoji(),
+            fontSize = 24.sp,
+            color = if (mode == selected) Color.White else MaterialTheme.colorScheme.onSurface
+        )
+    }
 }
 
 @Composable

@@ -18,6 +18,9 @@
     <string name="login_name">用户名</string>
     <string name="password">密码</string>
     <string name="list">列表</string>
+    <string name="select_list">选择列表</string>
+    <string name="add_list">添加列表</string>
+    <string name="list_name">列表名称</string>
     <string name="sort_order">排序</string>
     <string name="sort_name">按名称</string>
     <string name="sort_added_at">按添加日期</string>
@@ -50,6 +53,7 @@
     <string name="connected">已连接</string>
     <string name="disconnected">已断开</string>
     <string name="connection_error">连接错误</string>
+    <string name="add_error_title">添加失败</string>
     <string name="about_description">带 Material 3 界面、本地存储和 WebSocket 同步的实时任务列表。</string>
     <string name="about_version">版本：%1$s</string>
     <string name="about_server_version">服务器：%1$s</string>

@@ -72,12 +72,17 @@ class WebSocketClient(private val scope: CoroutineScope) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
+    /** True when the server rejected the connection with HTTP 401 (expired/invalid token). */
+    private val _unauthorized = MutableStateFlow(false)
+    val unauthorized: StateFlow<Boolean> = _unauthorized
+
     private val _events = MutableSharedFlow<ApiEvent>(extraBufferCapacity = 32)
     val events: SharedFlow<ApiEvent> = _events
 
     fun connect(url: String) {
         disconnect()
         _error.value = null
+        _unauthorized.value = false
         Log.d(TAG, "connecting to $url")
         val request = Request.Builder().url(url).build()
         ws = client.newWebSocket(request, object : WebSocketListener() {
@@ -97,6 +102,12 @@ class WebSocketClient(private val scope: CoroutineScope) {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 _connected.value = false
+                if (response?.code == 401) {
+                    _unauthorized.value = true
+                    _error.value = "Unauthorized (401)"
+                    Log.w(TAG, "connection unauthorized (401) to $url")
+                    return
+                }
                 val msg = "Connection failed: ${t.message}"
                 _error.value = msg
                 Log.w(TAG, "connection failed to $url: ${t.message}")

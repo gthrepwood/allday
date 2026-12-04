@@ -18,6 +18,9 @@
     <string name="login_name">Felhasználónév</string>
     <string name="password">Jelszó</string>
     <string name="list">Lista</string>
+    <string name="select_list">Lista kiválasztása</string>
+    <string name="add_list">Lista Hozzáadása</string>
+    <string name="list_name">Lista Neve</string>
     <string name="sort_order">Rendezés</string>
     <string name="sort_name">Név szerint</string>
     <string name="sort_added_at">Hozzáadás ideje szerint</string>
@@ -45,6 +48,7 @@
     <string name="connected">Kapcsolódva</string>
     <string name="disconnected">Nincs kapcsolat</string>
     <string name="connection_error">Kapcsolódási hiba</string>
+    <string name="add_error_title">Hozzáadás sikertelen</string>
     <string name="about_description">Valós idejű teendőlista Material 3 felülettel, helyi mentéssel és WebSocket szinkronizációval.</string>
     <string name="about_version">Verzió: %1$s</string>
     <string name="about_server_version">Szerver: %1$s</string>

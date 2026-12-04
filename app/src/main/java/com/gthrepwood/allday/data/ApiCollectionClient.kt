@@ -21,6 +21,12 @@ class ApiCollectionClient {
         val serverVersion: String? = null
     )
 
+    /** Outcome of a save (addkey) request: success flag plus an optional error message. */
+    data class SaveResult(
+        val success: Boolean,
+        val error: String? = null
+    )
+
     /** Derives the HTTP base URL from a ws://, wss://, http:// or https:// URL. */
     fun httpBase(url: String): String? {
         val u = url.replace(Regex("\\s+"), "")
@@ -48,9 +54,12 @@ class ApiCollectionClient {
                 .post(body.toRequestBody(json))
                 .build()
             client.newCall(request).execute().use { response ->
-                val text = if (response.isSuccessful) response.body?.string() else null
-                    ?: return@withContext null
-                val jsonResponse = runCatching { JSONObject(text) }.getOrNull() ?: return@withContext null
+                val text = response.body?.string()
+                if (!response.isSuccessful) {
+                    android.util.Log.w(TAG, "login failed: HTTP ${response.code} ${text ?: ""}")
+                    return@withContext null
+                }
+                val jsonResponse = runCatching { JSONObject(text ?: "") }.getOrNull() ?: return@withContext null
                 val token = jsonResponse.optString("AccesToken").takeIf { it.isNotBlank() } ?: return@withContext null
                 val serverVersion = jsonResponse.optString("Version").takeIf { it.isNotBlank() }
                 LoginResult(token, serverVersion)
@@ -72,9 +81,12 @@ class ApiCollectionClient {
                 .post(body.toRequestBody(json))
                 .build()
             client.newCall(request).execute().use { response ->
-                val text = if (response.isSuccessful) response.body?.string() else null
-                    ?: return@withContext null
-                val jsonResponse = runCatching { JSONObject(text) }.getOrNull() ?: return@withContext null
+                val text = response.body?.string()
+                if (!response.isSuccessful) {
+                    android.util.Log.w(TAG, "Google login failed: HTTP ${response.code} ${text ?: ""}")
+                    return@withContext null
+                }
+                val jsonResponse = runCatching { JSONObject(text ?: "") }.getOrNull() ?: return@withContext null
                 val token = jsonResponse.optString("AccesToken").takeIf { it.isNotBlank() } ?: return@withContext null
                 val serverVersion = jsonResponse.optString("Version").takeIf { it.isNotBlank() }
                 LoginResult(token, serverVersion)
@@ -119,7 +131,7 @@ class ApiCollectionClient {
             }
         }
 
-    suspend fun saveTodo(base: String, token: String, todo: Todo, key: String) =
+    suspend fun saveTodo(base: String, token: String, todo: Todo, key: String): SaveResult =
         withContext(Dispatchers.IO) {
             val value = JSONObject()
                 .put("text", todo.text)
@@ -139,7 +151,15 @@ class ApiCollectionClient {
                 .header("Authorization", "Bearer $token")
                 .post(body.toRequestBody(json))
                 .build()
-            client.newCall(request).execute().use { it.body?.string() }
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string()
+                if (!response.isSuccessful) {
+                    android.util.Log.w(TAG, "saveTodo failed: HTTP ${response.code} ${text ?: ""}")
+                    SaveResult(false, text?.takeIf { it.isNotBlank() } ?: "HTTP ${response.code}")
+                } else {
+                    SaveResult(true)
+                }
+            }
         }
 
     suspend fun deleteTodo(base: String, token: String, id: String) =
@@ -163,7 +183,138 @@ class ApiCollectionClient {
             }
         }
 
+    /** Returns all usernames from GET /users, or null on failure. */
+    suspend fun getUsers(base: String, token: String): List<String>? =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("$base/users")
+                .header("Authorization", "Bearer $token")
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string()
+                if (!response.isSuccessful) {
+                    android.util.Log.w(TAG, "get users failed: HTTP ${response.code} ${text ?: ""}")
+                    return@withContext null
+                }
+                val array = runCatching { JSONObject(text ?: "").optJSONArray("users") }.getOrNull()
+                    ?: return@withContext null
+                (0 until array.length()).mapNotNull { i -> array.optString(i).takeIf { it.isNotBlank() } }
+            }
+        }
+
+    /** Grants a user read/write access to a datastore (optionally scoped to a key) via POST /authorize. Returns true on success. */
+    suspend fun authorize(base: String, token: String, datastore: String, key: String, user: String, read: Boolean, write: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject()
+                .put("datastore", datastore)
+                .put("key", key)
+                .put("user", user)
+                .put("read", read)
+                .put("write", write)
+                .toString()
+            val request = Request.Builder()
+                .url("$base/authorize")
+                .header("Authorization", "Bearer $token")
+                .post(body.toRequestBody(json))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string()
+                if (!response.isSuccessful) {
+                    android.util.Log.w(TAG, "authorize failed: HTTP ${response.code} ${text ?: ""}")
+                    return@withContext false
+                }
+                true
+            }
+        }
+
+    /** Revokes a user's read/write access to a datastore/key via DELETE /authorize. Returns true on success. */
+    suspend fun revokeUser(base: String, token: String, datastore: String, key: String, user: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject()
+                .put("datastore", datastore)
+                .put("key", key)
+                .put("user", user)
+                .toString()
+            val request = Request.Builder()
+                .url("$base/authorize")
+                .header("Authorization", "Bearer $token")
+                .delete(body.toRequestBody(json))
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    android.util.Log.w(TAG, "revoke user failed: HTTP ${response.code} ${response.body?.string() ?: ""}")
+                    return@withContext false
+                }
+                true
+            }
+        }
+
+    /** Returns all unique keys (lists) in the datastore via GET /keysindatastore, or null on failure. */
+    suspend fun fetchLists(base: String, token: String): List<String>? =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("$base/keysindatastore?datastore=$DATASTORE")
+                .header("Authorization", "Bearer $token")
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = if (response.isSuccessful) response.body?.string() else null
+                    ?: return@withContext null
+                val array = runCatching { JSONObject(text).optJSONArray("keys") }.getOrNull()
+                    ?: return@withContext null
+                (0 until array.length()).mapNotNull { i -> array.optString(i).takeIf { it.isNotBlank() } }
+            }
+        }
+
+    /** Renames a list/key via POST /rename. Returns SaveResult. */
+    suspend fun renameList(base: String, token: String, oldKey: String, newKey: String): SaveResult =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject()
+                .put("datastore", DATASTORE)
+                .put("old_key", oldKey)
+                .put("new_key", newKey)
+                .toString()
+            val request = Request.Builder()
+                .url("$base/rename")
+                .header("Authorization", "Bearer $token")
+                .post(body.toRequestBody(json))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string()
+                if (!response.isSuccessful) {
+                    android.util.Log.w(TAG, "renameList failed: HTTP ${response.code} ${text ?: ""}")
+                    SaveResult(false, text?.takeIf { it.isNotBlank() } ?: "HTTP ${response.code}")
+                } else {
+                    SaveResult(true)
+                }
+            }
+        }
+
+    /** Returns the read and write access lists for a datastore/key via GET /datastore/access, or null on failure. */
+    data class AccessLists(val read: List<String>, val write: List<String>)
+
+    suspend fun fetchAccess(base: String, token: String, key: String): AccessLists? =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("$base/datastore/access?datastore=$DATASTORE&key=$key")
+                .header("Authorization", "Bearer $token")
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = if (response.isSuccessful) response.body?.string() else null
+                    ?: return@withContext null
+                val obj = runCatching { JSONObject(text ?: "{}") }.getOrNull()
+                    ?: return@withContext null
+                val read = runCatching { obj.optJSONArray("read") }.getOrNull()
+                    ?.let { (0 until it.length()).mapNotNull { i -> it.optString(i).takeIf { it.isNotBlank() } } }
+                    ?: emptyList()
+                val write = runCatching { obj.optJSONArray("write") }.getOrNull()
+                    ?.let { (0 until it.length()).mapNotNull { i -> it.optString(i).takeIf { it.isNotBlank() } } }
+                    ?: emptyList()
+                AccessLists(read, write)
+            }
+        }
+
     private companion object {
         const val DATASTORE = "todo"
+        const val TAG = "ApiClient"
     }
 }

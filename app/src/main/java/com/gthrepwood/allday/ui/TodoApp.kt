@@ -1,11 +1,13 @@
 package com.gthrepwood.allday.ui
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -39,7 +42,7 @@ import kotlinx.coroutines.launch
 fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    TodoTheme(themeMode = settings.theme) {
+    TodoTheme(themeMode = settings.theme, colorTheme = settings.colorTheme) {
         val navController = rememberNavController()
         val drawerState = rememberDrawerState(DrawerValue.Closed)
         val scope = rememberCoroutineScope()
@@ -64,23 +67,16 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
             }
         }
 
-        // Redirect to Google login when not logged in and we are at the list (start) destination.
-        val isLoggedIn by viewModel.isLoggedIn.collectAsStateWithLifecycle()
-        var currentRoute by remember { mutableStateOf(navController.currentBackStackEntry?.destination?.route ?: "") }
-        LaunchedEffect(Unit) {
-            navController.addOnDestinationChangedListener { _, _, _ ->
-                currentRoute = navController.currentBackStackEntry?.destination?.route ?: ""
-            }
-        }
-        LaunchedEffect(isLoggedIn, currentRoute) {
-            if (!isLoggedIn && currentRoute == "list") {
-                navController.navigate("login")
-            }
-        }
-
         var showQr by remember { mutableStateOf(false) }
+        var showNotAuth by remember { mutableStateOf(false) }
         var showSearch by remember { mutableStateOf(false) }
         var editTodoId by remember { mutableStateOf<String?>(null) }
+        var addError by remember { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(Unit) {
+            viewModel.addError.collect { message -> addError = message }
+            viewModel.notAuthorized.onEach { showNotAuth = true }.launchIn(this)
+        }
 
         val settingsExportLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/json")
@@ -104,24 +100,12 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
             result.contents?.let(viewModel::applyQr)
         }
 
-        LaunchedEffect(Unit) {
-            viewModel.wsEvents.collect { event ->
-                val text = "WS: ${event.action} ${event.datastore}/${event.key}"
-                Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-            }
-        }
-
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
                 AppDrawer(
-                    onSave = {
-                        scope.launch { drawerState.close() }
-                        settingsExportLauncher.launch("settings.json")
-                    },
-                    onRestore = {
-                        scope.launch { drawerState.close() }
-                        settingsImportLauncher.launch(arrayOf("application/json", "*/*"))
+                    onTaskList = {
+                        scope.launch { drawerState.close(); navController.navigate("tasklist") }
                     },
                     onScanQr = {
                         scope.launch { drawerState.close() }
@@ -136,19 +120,6 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                     onShowQr = {
                         scope.launch { drawerState.close() }
                         showQr = true
-                    },
-                    onRemoveCompleted = {
-                        scope.launch { drawerState.close() }
-                        viewModel.removeCompleted()
-                    },
-                    onToggleShowCompleted = {
-                        scope.launch { drawerState.close() }
-                        viewModel.updateSettings { it.copy(showCompleted = !it.showCompleted) }
-                    },
-                    showCompleted = settings.showCompleted,
-                    onShare = {
-                        scope.launch { drawerState.close() }
-                        shareList(viewModel.exportJson(), context, settings.list)
                     },
                     onSearch = {
                         scope.launch { drawerState.close() }
@@ -169,14 +140,15 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                     val onToggle = remember(viewModel) { { todo: Todo -> viewModel.toggle(todo) } }
                     val onEdit = remember(viewModel) { { todo: Todo, text: String, notes: String, emoji: String, color: Int -> viewModel.edit(todo, text, notes, emoji, color) } }
                     val onDelete = remember(viewModel) { { id: String -> viewModel.delete(id) } }
-                    val onUndoDelete = remember(viewModel) { { viewModel.undoDelete() } }
-                    val pendingDeletions by viewModel.pendingDeletions.collectAsStateWithLifecycle()
+                    val onUndoDelete = remember(viewModel) { { viewModel.sync.undoDelete() } }
+                    val pendingDeletions by viewModel.sync.pendingDeletions.collectAsStateWithLifecycle()
                     val categories by viewModel.categories.collectAsStateWithLifecycle()
                     TodoListScreen(
                         state = state,
                         listName = settings.list,
                         settings = settings,
                         categories = categories,
+                        viewModel = viewModel,
                         onMenu = { scope.launch { drawerState.open() } },
                         onAdd = onAdd,
                         onToggle = onToggle,
@@ -191,9 +163,12 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                 }
 composable("settings") {
     val categories by viewModel.categories.collectAsStateWithLifecycle()
-    SettingsScreen(settings, categories, { navController.popBackStack() }, viewModel::updateSettings) {
+    val isAuthorized by viewModel.isAuthorized.collectAsStateWithLifecycle()
+    SettingsScreen(settings, categories, { navController.popBackStack() }, viewModel::updateSettings, onSignIn = {
         navController.navigate("login")
-    }
+    }, onLogout = {
+        viewModel.logout()
+    }, isAuthorized = isAuthorized)
 }
 composable("login") {
     val settingsSnapshot by viewModel.settings.collectAsStateWithLifecycle()
@@ -212,6 +187,27 @@ composable("login") {
             android.util.Log.e("TodoApp", "Google login error: $error")
         },
         onBack = { navController.popBackStack() }
+    )
+}
+composable("tasklist") {
+    TaskListScreen(
+        onAuthorizeClick = { navController.navigate("authorize") },
+        onShare = { shareList(viewModel.exportJson(), context, settings.list) },
+        onSave = { settingsExportLauncher.launch("settings.json") },
+        onRestore = { settingsImportLauncher.launch(arrayOf("application/json", "*/*")) },
+        onRemoveCompleted = { viewModel.removeCompleted(); scope.launch { navController.popBackStack() } },
+        showCompleted = settings.showCompleted,
+        onToggleShowCompleted = { viewModel.updateSettings { it.copy(showCompleted = !it.showCompleted) } },
+        onBack = { navController.popBackStack() },
+        viewModel = viewModel,
+        settings = settings
+    )
+}
+composable("authorize") {
+    AuthorizationScreen(
+        onBack = { navController.popBackStack() },
+        viewModel = viewModel,
+        settings = settings
     )
 }
                 composable("about") {
@@ -237,6 +233,32 @@ composable("login") {
                     editTodoId = todo.id
                 },
                 onDismiss = { showSearch = false }
+            )
+        }
+
+        addError?.let { message ->
+            AlertDialog(
+                onDismissRequest = { addError = null },
+                confirmButton = {
+                    FilledTonalButton(onClick = { addError = null }) {
+                        Text(stringResource(R.string.ok))
+                    }
+                },
+                title = { Text(stringResource(R.string.add_error_title)) },
+                text = { Text(message) }
+            )
+        }
+
+        if (showNotAuth) {
+            AlertDialog(
+                onDismissRequest = { showNotAuth = false },
+                confirmButton = {
+                    FilledTonalButton(onClick = { showNotAuth = false }) {
+                        Text(stringResource(R.string.ok))
+                    }
+                },
+                title = { Text(stringResource(R.string.not_authorized_title)) },
+                text = { Text(stringResource(R.string.not_authorized_message)) }
             )
         }
     }

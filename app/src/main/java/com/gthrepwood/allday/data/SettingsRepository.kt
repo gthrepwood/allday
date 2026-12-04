@@ -12,6 +12,8 @@ enum class LocaleMode { DEVICE_DEFAULT, EN, HU, ZH }
 
 enum class SortOrder { NAME, ADDED_AT }
 
+enum class ColorTheme { PURPLE, BLUE, GREEN, PINK, ORANGE, TEAL, INDIGO, RED }
+
 data class Settings(
     val wsUrl: String = "",
     val loginName: String = "",
@@ -20,6 +22,7 @@ data class Settings(
     val showCompleted: Boolean = true,
     val sortOrder: SortOrder = SortOrder.ADDED_AT,
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    val colorTheme: ColorTheme = ColorTheme.PURPLE,
     val locale: LocaleMode = LocaleMode.DEVICE_DEFAULT,
     val todoCategory: String = "",
     val googleIdToken: String = "",
@@ -46,6 +49,7 @@ class SettingsRepository(context: Context) {
             .put("showCompleted", s.showCompleted)
             .put("sortOrder", s.sortOrder.name)
             .put("theme", s.theme.name)
+            .put("colorTheme", s.colorTheme.name)
             .put("locale", s.locale.name)
             .put("todoCategory", s.todoCategory)
             .put("googleIdToken", s.googleIdToken)
@@ -66,6 +70,8 @@ class SettingsRepository(context: Context) {
                 .getOrDefault(SortOrder.ADDED_AT),
             theme = runCatching { ThemeMode.valueOf(o.optString("theme", "SYSTEM")) }
                 .getOrDefault(ThemeMode.SYSTEM),
+            colorTheme = runCatching { ColorTheme.valueOf(o.optString("colorTheme", "PURPLE")) }
+                .getOrDefault(ColorTheme.PURPLE),
             locale = runCatching { LocaleMode.valueOf(o.optString("locale", "DEVICE_DEFAULT")) }
                 .getOrDefault(LocaleMode.DEVICE_DEFAULT),
             todoCategory = o.optString("todoCategory", ""),
@@ -107,6 +113,7 @@ class SettingsRepository(context: Context) {
         edit.putBoolean(KEY_SHOW, seeded.showCompleted)
         edit.putString(KEY_SORT, seeded.sortOrder.name)
         edit.putString(KEY_THEME, seeded.theme.name)
+        edit.putString(KEY_COLOR_THEME, seeded.colorTheme.name)
         edit.putString(KEY_LOCALE, seeded.locale.name)
         edit.putString(KEY_TODO_CATEGORY, seeded.todoCategory)
         edit.putString(KEY_GOOGLE_ID_TOKEN, seeded.googleIdToken)
@@ -127,6 +134,7 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_SHOW, updated.showCompleted)
             .putString(KEY_SORT, updated.sortOrder.name)
             .putString(KEY_THEME, updated.theme.name)
+            .putString(KEY_COLOR_THEME, updated.colorTheme.name)
             .putString(KEY_LOCALE, updated.locale.name)
             .putString(KEY_TODO_CATEGORY, updated.todoCategory)
             .putString(KEY_GOOGLE_ID_TOKEN, updated.googleIdToken)
@@ -150,6 +158,8 @@ private fun load(): Settings {
                 .getOrDefault(SortOrder.ADDED_AT),
             theme = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "SYSTEM") }
                 .getOrDefault(ThemeMode.SYSTEM),
+            colorTheme = runCatching { ColorTheme.valueOf(prefs.getString(KEY_COLOR_THEME, null) ?: "PURPLE") }
+                .getOrDefault(ColorTheme.PURPLE),
             locale = runCatching { LocaleMode.valueOf(prefs.getString(KEY_LOCALE, null) ?: "DEVICE_DEFAULT") }
                 .getOrDefault(LocaleMode.DEVICE_DEFAULT),
             todoCategory = prefs.getString(KEY_TODO_CATEGORY, "") ?: "",
@@ -167,6 +177,7 @@ private fun load(): Settings {
             .put("showCompleted", s.showCompleted)
             .put("sortOrder", s.sortOrder.name)
             .put("theme", s.theme.name)
+            .put("colorTheme", s.colorTheme.name)
             .put("locale", s.locale.name)
             .put("todoCategory", s.todoCategory)
             .put("googleIdToken", s.googleIdToken)
@@ -186,6 +197,8 @@ private fun load(): Settings {
                 .getOrDefault(SortOrder.ADDED_AT),
             theme = runCatching { ThemeMode.valueOf(o.optString("theme", "SYSTEM")) }
                 .getOrDefault(ThemeMode.SYSTEM),
+            colorTheme = runCatching { ColorTheme.valueOf(o.optString("colorTheme", "PURPLE")) }
+                .getOrDefault(ColorTheme.PURPLE),
             locale = runCatching { LocaleMode.valueOf(o.optString("locale", "DEVICE_DEFAULT")) }
                 .getOrDefault(LocaleMode.DEVICE_DEFAULT),
             todoCategory = o.optString("todoCategory", ""),
@@ -202,11 +215,12 @@ private fun load(): Settings {
         private const val KEY_SHOW = "show_completed"
         private const val KEY_SORT = "sort_order"
         private const val KEY_THEME = "theme"
+        private const val KEY_COLOR_THEME = "color_theme"
         private const val KEY_LOCALE = "locale"
         private const val KEY_TODO_CATEGORY = "todo_category"
         private const val KEY_GOOGLE_ID_TOKEN = "google_id_token"
         private const val KEY_GOOGLE_CLIENT_ID = "google_client_id"
         private const val KEY_SEED_VERSION = "seed_version"
-        private const val SEED_VERSION = 12
+        private const val SEED_VERSION = 13
     }
 }

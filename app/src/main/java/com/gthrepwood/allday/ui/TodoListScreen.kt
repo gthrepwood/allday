@@ -31,18 +31,19 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -54,6 +55,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,8 +86,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gthrepwood.allday.R
 import com.gthrepwood.allday.TodoUiState
+import com.gthrepwood.allday.TodoViewModel
 import com.gthrepwood.allday.data.Json
 import com.gthrepwood.allday.data.Settings
 import com.gthrepwood.allday.data.Todo
@@ -100,6 +104,7 @@ fun TodoListScreen(
     listName: String,
     settings: Settings,
     categories: List<TodoCategory>,
+    viewModel: TodoViewModel,
     onMenu: () -> Unit,
     onAdd: (String, String, String, Int) -> Unit,
     onToggle: (Todo) -> Unit,
@@ -114,11 +119,53 @@ fun TodoListScreen(
     var showInput by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val isAuthorized by viewModel.isAuthorized.collectAsStateWithLifecycle()
+
+    // List selection state (main screen)
+    var lists by remember { mutableStateOf<List<String>>(emptyList()) }
+    var listExpanded by remember { mutableStateOf(false) }
+    var showSelectListDialog by remember { mutableStateOf(false) }
+    var selectListPicked by remember { mutableStateOf(settings.list) }
+
+    LaunchedEffect(Unit) {
+        viewModel.auth.fetchLists()?.let { fetched ->
+            lists = fetched
+            viewModel.refresh()
+        }
+    }
+
+    LaunchedEffect(settings.list) {
+        viewModel.auth.fetchLists()?.let { fetched ->
+            lists = fetched
+        }
+        viewModel.refresh()
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(listName) },
+                title = {
+                    Box(
+                        modifier = Modifier.clickable(enabled = isAuthorized) {
+                            scope.launch {
+                                viewModel.auth.fetchLists()?.let { fetched ->
+                                    lists = fetched
+                                    if (fetched.isNotEmpty()) {
+                                        showSelectListDialog = true
+                                    }
+                                }
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = if (settings.list.contains("/")) {
+                                val parts = settings.list.split("/")
+                                "${parts[1]} (${parts[0]})"
+                            } else settings.list,
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onMenu) {
                         Icon(Icons.Default.Menu, stringResource(R.string.menu))
@@ -143,18 +190,19 @@ fun TodoListScreen(
                     onCancel = { showInput = false }
                 )
             }
+
             PullToRefreshBox(
                 isRefreshing = state.refreshing,
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize()
             ) {
-                if (state.visible.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(stringResource(R.string.empty_list), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                } else {
-                    val hiddenCompletedCount = state.todos.count { it.done } - state.visible.count { it.done }
-                    Column(Modifier.fillMaxSize()) {
+                val hiddenCompletedCount = state.todos.count { it.done } - state.visible.count { it.done }
+                Column(Modifier.fillMaxSize()) {
+                    if (state.visible.isEmpty()) {
+                        Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
+                            Text(stringResource(R.string.empty_list), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
                         LazyColumn(Modifier
                             .fillMaxSize()
                             .weight(1f)
@@ -163,22 +211,63 @@ fun TodoListScreen(
                                 TodoRow(todo, settings, categories, onToggle, onEdit, onDelete, pendingDeletions.contains(todo.id), startInEdit = editTodoId == todo.id, onEditStarted = onEditConsumed)
                             }
                         }
-                        if (hiddenCompletedCount > 0) {
-                            Text(
-                                text = stringResource(R.string.completed_hidden, hiddenCompletedCount),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp)
-                                    .wrapContentWidth(Alignment.CenterHorizontally)
-                            )
-                        }
+                    }
+                    if (hiddenCompletedCount > 0) {
+                        Text(
+                            text = stringResource(R.string.completed_hidden, hiddenCompletedCount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                                .wrapContentWidth(Alignment.CenterHorizontally)
+                        )
                     }
                 }
             }
+
+            // Select list popup
+            if (showSelectListDialog && lists.isNotEmpty()) {
+                AlertDialog(
+                    onDismissRequest = { showSelectListDialog = false },
+                    title = { Text(stringResource(R.string.select_list)) },
+                    text = {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            lists.forEach { list ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = selectListPicked == list,
+                                        onClick = { selectListPicked = list }
+                                    )
+                                    Text(text = list)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        FilledTonalButton(onClick = {
+                            viewModel.updateSettings { it.copy(list = selectListPicked) }
+                            viewModel.refresh()
+                            showSelectListDialog = false
+                        }) {
+                            Text(stringResource(R.string.ok))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            showSelectListDialog = false
+                        }) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    }
+                )
+            }
         }
     }
+
     // Show undo snackbar when items are pending deletion
     LaunchedEffect(pendingDeletions) {
         if (pendingDeletions.isNotEmpty()) {
@@ -195,7 +284,19 @@ fun TodoListScreen(
     }
 }
 
-
+@Composable
+private fun DeleteBackground() {
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        Icon(
+            Icons.Default.Delete,
+            stringResource(R.string.delete),
+            tint = MaterialTheme.colorScheme.onErrorContainer
+        )
+    }
+}
 @Composable
 private fun AddRow(
     settings: Settings,
@@ -528,74 +629,74 @@ private fun TodoRow(todo: Todo, settings: Settings, categories: List<TodoCategor
             onEdit = { t, text, notes, emoji, color -> onEdit(t, text, notes, emoji, color); showEdit = false }
         )
     } else {
-        SwipeToDismissBox(
-            state = dismissState,
-            backgroundContent = { DeleteBackground() },
-            enableDismissFromStartToEnd = false
-        ) {
-            ListItem(
-                modifier = Modifier.pointerInput(todo.text) {
-                    detectTapGestures(
-                        onLongPress = { showEdit = true },
-                        onDoubleTap = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("", todo.text))
-                        }
-                    )
-                },
-headlineContent = {
-                        val clickableText = buildClickableText(todo.text, context)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (todo.emoji.isNotBlank()) {
-                                Text(
-                                    text = todo.emoji,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.padding(end = 4.dp).graphicsLayer { alpha = if (isPendingDeletion) 0.5f else 1f }
-                                )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(todo.text) {
+                        var dragged = 0f
+                        detectDragGestures(
+                            onDragStart = { dragged = 0f },
+                            onDrag = { change, dragAmount ->
+                                dragged += dragAmount.x
+                                change.consume()
+                            },
+                            onDragEnd = {
+                                if (kotlin.math.abs(dragged) > 40f) {
+                                    onToggle(todo)
+                                }
                             }
-                            val textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = if (isPendingDeletion) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                else if (todo.color != 0) Color(todo.color)
-                                else if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                textDecoration = if (todo.done) TextDecoration.LineThrough else null
+                        )
+                    }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(todo.text) {
+                            detectTapGestures(
+                                onLongPress = { showEdit = true },
+                                onDoubleTap = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("", todo.text))
+                                }
                             )
-                            ClickableText(
-                                text = clickableText,
-                                style = textStyle,
-                                modifier = if (isPendingDeletion) Modifier.graphicsLayer { alpha = 0.5f } else Modifier
-                            ) { _ -> }
-                            if (todo.notes.isNotBlank()) {
-                                Icon(
-                                    Icons.Default.Notes,
-                                    contentDescription = stringResource(R.string.notes),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .padding(start = 4.dp)
-                                        .size(18.dp)
-                                        .graphicsLayer { alpha = if (isPendingDeletion) 0.5f else 1f }
-                                )
-                            }
-                        }
-                    },
-                leadingContent = {
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Checkbox(checked = todo.done, onCheckedChange = { onToggle(todo) })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (todo.emoji.isNotBlank()) {
+                            Text(
+                                text = todo.emoji,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.padding(end = 4.dp).graphicsLayer { alpha = if (isPendingDeletion) 0.5f else 1f }
+                            )
+                        }
+                        val clickableText = buildClickableText(todo.text, context)
+                        val textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = if (isPendingDeletion) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            else if (todo.color != 0) Color(todo.color)
+                            else if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            textDecoration = if (todo.done) TextDecoration.LineThrough else null
+                        )
+                        ClickableText(
+                            text = clickableText,
+                            style = textStyle,
+                            modifier = if (isPendingDeletion) Modifier.graphicsLayer { alpha = 0.5f } else Modifier
+                        ) { _ -> }
+                        if (todo.notes.isNotBlank()) {
+                            Icon(
+                                Icons.Default.Notes,
+                                contentDescription = stringResource(R.string.notes),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(start = 4.dp)
+                                    .size(18.dp)
+                                    .graphicsLayer { alpha = if (isPendingDeletion) 0.5f else 1f }
+                            )
+                        }
+                    }
                 }
-            )
-        }
-    }
-}
-
-@Composable
-private fun DeleteBackground() {
-    Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp),
-        contentAlignment = Alignment.CenterEnd
-    ) {
-        Icon(
-            Icons.Default.Delete,
-            stringResource(R.string.delete),
-            tint = MaterialTheme.colorScheme.onErrorContainer
-        )
+            }
     }
 }
 
