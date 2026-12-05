@@ -1,6 +1,8 @@
 package com.gthrepwood.allday.ui
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -31,6 +37,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Card
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -60,6 +68,11 @@ import com.gthrepwood.allday.data.Settings
 import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.ThemeMode
 import com.gthrepwood.allday.data.TodoCategory
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount
+import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -71,12 +84,20 @@ fun SettingsScreen(
     categories: List<TodoCategory>,
     onBack: () -> Unit,
     onUpdate: ((Settings) -> Settings) -> Unit,
-    onSignIn: () -> Unit,
+    onGoogleSignIn: (GoogleSignInAccount) -> Unit,
     onLogout: () -> Unit,
+    onSave: () -> Unit,
+    onRestore: () -> Unit,
+    onScanQr: () -> Unit,
+    onShowQr: () -> Unit,
     isAuthorized: Boolean
 ) {
     var expanded by remember { mutableStateOf(false) }
     var showLoggedOutDialog by remember { mutableStateOf(false) }
+    var showSavedDialog by remember { mutableStateOf(false) }
+    var signInSteps by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showStepsDialog by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
     val selectedCategoryName = settings.todoCategory.takeIf { it.isNotBlank() } ?: stringResource(R.string.todo_category_none)
     val noneCategoryName = stringResource(R.string.todo_category_none)
 
@@ -89,10 +110,76 @@ fun SettingsScreen(
     var colorTheme by remember { mutableStateOf(settings.colorTheme) }
     var locale by remember { mutableStateOf(settings.locale) }
     var todoCategory by remember { mutableStateOf(settings.todoCategory) }
-    var googleClientId by remember { mutableStateOf(settings.googleClientId) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    val googleSignInClient = remember(context, settings.googleClientId) {
+        val builder = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestEmail()
+        if (settings.googleClientId.isNotBlank()) {
+            builder.requestIdToken(settings.googleClientId)
+        }
+        GoogleSignIn.getClient(context, builder.build())
+    }
+
+    val signInLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        showStepsDialog = false
+        if (result.data != null) {
+            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+            try {
+                val account: GoogleSignInAccount = task.getResult(ApiException::class.java)
+                    ?: throw IllegalStateException("Google sign-in returned no account")
+                val idToken = account.idToken
+                    ?: throw IllegalStateException("Google account has no ID token")
+                signInSteps = listOf(
+                    "✓ Google Sign-In started",
+                    "✓ Google account selected: ${account.email ?: "unknown"}",
+                    "✓ ID token received (${idToken.length} chars)",
+                    "✓ Signed in successfully"
+                )
+                showStepsDialog = true
+                onGoogleSignIn(account)
+            } catch (e: ApiException) {
+                val detail = "GoogleSignIn ApiException: status code ${e.statusCode}${e.message?.let { " - $it" } ?: ""}"
+                signInSteps = listOf(
+                    "✗ Google Sign-In failed",
+                    "✗ ${e.message ?: "Unknown error"}",
+                    "✗ ApiException status code: ${e.statusCode}"
+                )
+                errorMessage = detail
+                showStepsDialog = true
+            } catch (e: Exception) {
+                val detail = "Google sign-in failed: ${e.message ?: e.toString()}"
+                signInSteps = listOf(
+                    "✗ Google Sign-In failed",
+                    "✗ ${e.message ?: e.toString()}"
+                )
+                errorMessage = detail
+                showStepsDialog = true
+            }
+        } else {
+            val detail = "Google Sign-In did not complete: resultCode=${result.resultCode} data=null"
+            signInSteps = listOf(
+                "✗ Google Sign-In failed",
+                "✗ resultCode=${result.resultCode} data=null"
+            )
+            errorMessage = detail
+            showStepsDialog = true
+        }
+    }
+
+    val startSignIn = {
+        errorMessage = null
+        signInSteps = listOf("⏳ Google Sign-In started")
+        showStepsDialog = true
+        scope.launch {
+            runCatching { googleSignInClient.signOut() }
+            signInLauncher.launch(googleSignInClient.signInIntent)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -138,10 +225,11 @@ fun SettingsScreen(
                                         colorTheme = colorTheme,
                                         locale = locale,
                                         todoCategory = todoCategory,
-                                        googleClientId = googleClientId
+                                        googleIdToken = "",
+                                        googleClientId = settings.googleClientId
                                     )
                                 }
-                                onBack()
+                                showSavedDialog = true
                             }
                         ) {
                             Text(stringResource(R.string.save))
@@ -191,7 +279,7 @@ fun SettingsScreen(
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = onSignIn,
+                        onClick = { startSignIn() },
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(stringResource(R.string.google_sign_in_button))
@@ -224,6 +312,34 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
+                errorMessage?.let { error ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "❌",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = stringResource(R.string.google_sign_in_error),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
             }
 
             SectionHeader(stringResource(R.string.section_order))
@@ -239,6 +355,7 @@ fun SettingsScreen(
                 ThemeChip(ThemeMode.DARK, theme, R.string.theme_dark) { theme = it }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ColorThemeChip(ColorTheme.BLACK, colorTheme) { colorTheme = it }
                 ColorThemeChip(ColorTheme.PURPLE, colorTheme) { colorTheme = it }
                 ColorThemeChip(ColorTheme.BLUE, colorTheme) { colorTheme = it }
                 ColorThemeChip(ColorTheme.GREEN, colorTheme) { colorTheme = it }
@@ -269,6 +386,47 @@ fun SettingsScreen(
                 onExpandedChange = { expanded = it }
             )
 
+            SectionHeader(stringResource(R.string.section_actions))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.menu_qr)) },
+                        leadingContent = { Icon(Icons.Default.QrCodeScanner, contentDescription = null) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onScanQr)
+                    )
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.menu_show_qr)) },
+                        leadingContent = { Icon(Icons.Default.QrCode, contentDescription = null) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onShowQr)
+                    )
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.menu_save)) },
+                        leadingContent = { Icon(Icons.Default.Save, contentDescription = null) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onSave)
+                    )
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.menu_restore)) },
+                        leadingContent = { Icon(Icons.Default.Restore, contentDescription = null) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onRestore)
+                    )
+                }
+            }
+
             if (showLoggedOutDialog) {
                 AlertDialog(
                     onDismissRequest = { showLoggedOutDialog = false },
@@ -281,9 +439,95 @@ fun SettingsScreen(
                     text = { Text(stringResource(R.string.logged_out_message)) }
                 )
             }
+
+            if (showSavedDialog) {
+                AlertDialog(
+                    onDismissRequest = { showSavedDialog = false; onBack() },
+                    confirmButton = {
+                        FilledTonalButton(onClick = { showSavedDialog = false; onBack() }) {
+                            Text(stringResource(R.string.ok))
+                        }
+                    },
+                    title = { Text(stringResource(R.string.menu_save)) },
+                    text = { Text(stringResource(R.string.settings_saved)) }
+                )
+            }
+
+            if (showStepsDialog && signInSteps.isNotEmpty()) {
+                val hasFailed = signInSteps.any { it.startsWith("✗") }
+                val allSucceeded = signInSteps.all { it.startsWith("✓") }
+                AlertDialog(
+                    onDismissRequest = { showStepsDialog = false },
+                    title = {
+                        Text(
+                            text = if (allSucceeded) stringResource(R.string.google_sign_in_success)
+                            else if (hasFailed) stringResource(R.string.google_sign_in_failed)
+                            else stringResource(R.string.google_sign_in_cancelled),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (allSucceeded) MaterialTheme.colorScheme.primary
+                            else if (hasFailed) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    text = {
+                        Column(
+                            modifier = Modifier.padding(16.dp).fillMaxWidth().width(320.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            signInSteps.forEach { step ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    when {
+                                        step.startsWith("✓") -> {
+                                            Text(
+                                                text = "✓",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        step.startsWith("✗") -> {
+                                            Text(
+                                                text = "✗",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                        else -> {
+                                            Text(
+                                                text = "ℹ️",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = stripMarker(step),
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showStepsDialog = false }) {
+                            Text(stringResource(R.string.ok))
+                        }
+                    }
+                )
+            }
         }
     }
 }
+
+private fun stripMarker(step: String): String =
+    if (step.startsWith("✓ ")) step.substring(2)
+    else if (step.startsWith("✗ ")) step.substring(2)
+    else if (step.startsWith("ℹ️ ")) step.substring(2)
+    else if (step.startsWith("⏳ ")) step.substring(2)
+    else step
 
 @Composable
 private fun CategoryDropdown(

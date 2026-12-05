@@ -107,20 +107,6 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                     onTaskList = {
                         scope.launch { drawerState.close(); navController.navigate("tasklist") }
                     },
-                    onScanQr = {
-                        scope.launch { drawerState.close() }
-                        scanLauncher.launch(
-                            ScanOptions()
-                                .setPrompt(context.getString(R.string.scan_prompt))
-                                .setBeepEnabled(false)
-                                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                .setOrientationLocked(false)
-                        )
-                    },
-                    onShowQr = {
-                        scope.launch { drawerState.close() }
-                        showQr = true
-                    },
                     onSearch = {
                         scope.launch { drawerState.close() }
                         showSearch = true
@@ -164,37 +150,31 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
 composable("settings") {
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val isAuthorized by viewModel.isAuthorized.collectAsStateWithLifecycle()
-    SettingsScreen(settings, categories, { navController.popBackStack() }, viewModel::updateSettings, onSignIn = {
-        navController.navigate("login")
+    SettingsScreen(settings, categories, { navController.popBackStack() }, viewModel::updateSettings, onGoogleSignIn = { account ->
+        val idToken = account.idToken ?: ""
+        val email = account.email ?: ""
+        viewModel.updateSettings { it.copy(
+            googleIdToken = idToken,
+            loginName = if (email.isNotBlank()) email else it.loginName
+        )}
     }, onLogout = {
         viewModel.logout()
-    }, isAuthorized = isAuthorized)
-}
-composable("login") {
-    val settingsSnapshot by viewModel.settings.collectAsStateWithLifecycle()
-    GoogleLoginScreen(
-        googleClientId = settingsSnapshot.googleClientId,
-        onLoginSuccess = { account ->
-            val idToken = account.idToken ?: ""
-            val email = account.email ?: ""
-            viewModel.updateSettings { it.copy(
-                googleIdToken = idToken,
-                loginName = if (email.isNotBlank()) email else it.loginName
-            )}
-            navController.popBackStack()
-        },
-        onLoginError = { error ->
-            android.util.Log.e("TodoApp", "Google login error: $error")
-        },
-        onBack = { navController.popBackStack() }
-    )
+    }, onSave = { settingsExportLauncher.launch("settings.json") },
+    onRestore = { settingsImportLauncher.launch(arrayOf("application/json", "*/*")) },
+    onScanQr = { scanLauncher.launch(
+        ScanOptions()
+            .setPrompt(context.getString(R.string.scan_prompt))
+            .setBeepEnabled(false)
+            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            .setOrientationLocked(false)
+    ) },
+    onShowQr = { showQr = true },
+    isAuthorized = isAuthorized)
 }
 composable("tasklist") {
     TaskListScreen(
         onAuthorizeClick = { navController.navigate("authorize") },
         onShare = { shareList(viewModel.exportJson(), context, settings.list) },
-        onSave = { settingsExportLauncher.launch("settings.json") },
-        onRestore = { settingsImportLauncher.launch(arrayOf("application/json", "*/*")) },
         onRemoveCompleted = { viewModel.removeCompleted(); scope.launch { navController.popBackStack() } },
         showCompleted = settings.showCompleted,
         onToggleShowCompleted = { viewModel.updateSettings { it.copy(showCompleted = !it.showCompleted) } },

@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -24,8 +22,6 @@ import com.gthrepwood.allday.R
 @Composable
 fun AppDrawer(
     onTaskList: () -> Unit,
-    onScanQr: () -> Unit,
-    onShowQr: () -> Unit,
     onSearch: () -> Unit,
     onAbout: () -> Unit,
     onSettings: () -> Unit
@@ -39,8 +35,6 @@ fun AppDrawer(
         )
         DrawerItem(R.string.menu_task_list, Icons.AutoMirrored.Filled.List, onTaskList)
         DrawerItem(R.string.menu_search, Icons.Default.Search, onSearch)
-        DrawerItem(R.string.menu_qr, Icons.Default.QrCodeScanner, onScanQr)
-        DrawerItem(R.string.menu_show_qr, Icons.Default.QrCode, onShowQr)
         DrawerItem(R.string.menu_settings, Icons.Default.Settings, onSettings)
         DrawerItem(R.string.menu_about, Icons.Default.Info, onAbout)
     }

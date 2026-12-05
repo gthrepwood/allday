@@ -107,7 +107,14 @@ class AuthManager(
         apiCollectionWsUrl(creds.url, loginResult.token)?.let { ws.connect(it) } ?: ws.disconnect()
         base?.let { b ->
             scope.launch {
-                _webUrl.value = runCatching { api.getWebUrl(b, loginResult.token) }.getOrNull()
+                runCatching { api.getSettings(b, loginResult.token) }.getOrNull()?.let { server ->
+                    _webUrl.value = server.web
+                    server.googleClientId?.let { id ->
+                        if (settingsRepo.settings.value.googleClientId != id) {
+                            settingsRepo.update { it.copy(googleClientId = id) }
+                        }
+                    }
+                }
             }
         }
         return true

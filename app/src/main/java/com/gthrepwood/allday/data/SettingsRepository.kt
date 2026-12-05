@@ -12,7 +12,7 @@ enum class LocaleMode { DEVICE_DEFAULT, EN, HU, ZH }
 
 enum class SortOrder { NAME, ADDED_AT }
 
-enum class ColorTheme { PURPLE, BLUE, GREEN, PINK, ORANGE, TEAL, INDIGO, RED }
+enum class ColorTheme { BLACK, PURPLE, BLUE, GREEN, PINK, ORANGE, TEAL, INDIGO, RED }
 
 data class Settings(
     val wsUrl: String = "",
@@ -52,8 +52,6 @@ class SettingsRepository(context: Context) {
             .put("colorTheme", s.colorTheme.name)
             .put("locale", s.locale.name)
             .put("todoCategory", s.todoCategory)
-            .put("googleIdToken", s.googleIdToken)
-            .put("googleClientId", s.googleClientId)
             .toString()
     }.getOrDefault("{}")
 
@@ -75,8 +73,9 @@ class SettingsRepository(context: Context) {
             locale = runCatching { LocaleMode.valueOf(o.optString("locale", "DEVICE_DEFAULT")) }
                 .getOrDefault(LocaleMode.DEVICE_DEFAULT),
             todoCategory = o.optString("todoCategory", ""),
-            googleIdToken = o.optString("googleIdToken", ""),
-            googleClientId = o.optString("googleClientId", "")
+            // googleIdToken and googleClientId come from server/assets, not from restore
+            googleIdToken = _settings.value.googleIdToken,
+            googleClientId = _settings.value.googleClientId
         )
         update { imported }
     }.getOrDefault(Unit)
@@ -147,8 +146,7 @@ class SettingsRepository(context: Context) {
 private fun load(): Settings {
         seedDefaultsFromAsset()
         // Prefer the durable JSON file when it exists; fall back to SharedPreferences.
-        readFile()?.let { return it }
-        return Settings(
+        val fromFile = readFile() ?: return Settings(
             wsUrl = prefs.getString(KEY_URL, "") ?: "",
             loginName = prefs.getString(KEY_LOGIN, "") ?: "",
             password = prefs.getString(KEY_PASSWORD, "") ?: "",
@@ -166,6 +164,16 @@ private fun load(): Settings {
             googleIdToken = prefs.getString(KEY_GOOGLE_ID_TOKEN, "") ?: "",
             googleClientId = prefs.getString(KEY_GOOGLE_CLIENT_ID, "") ?: ""
         )
+        // Read googleClientId from server (asset defaults), not from restore
+        return if (fromFile.googleClientId.isBlank()) {
+            val defaults = runCatching {
+                val text = appContext.assets.open("settings.json").bufferedReader().use { it.readText() }
+                JSONObject(text)
+            }.getOrNull()
+            fromFile.copy(googleClientId = defaults?.optString("googleClientId", "") ?: "")
+        } else {
+            fromFile
+        }
     }
 
     private fun writeFile(s: Settings) = runCatching {
@@ -221,6 +229,6 @@ private fun load(): Settings {
         private const val KEY_GOOGLE_ID_TOKEN = "google_id_token"
         private const val KEY_GOOGLE_CLIENT_ID = "google_client_id"
         private const val KEY_SEED_VERSION = "seed_version"
-        private const val SEED_VERSION = 13
+        private const val SEED_VERSION = 14
     }
 }

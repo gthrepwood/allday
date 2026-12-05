@@ -63,8 +63,6 @@ import kotlinx.coroutines.launch
 fun TaskListScreen(
     onAuthorizeClick: () -> Unit,
     onShare: () -> Unit,
-    onSave: () -> Unit,
-    onRestore: () -> Unit,
     onRemoveCompleted: () -> Unit,
     showCompleted: Boolean,
     onToggleShowCompleted: () -> Unit,
@@ -213,13 +211,11 @@ fun TaskListScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ActionFlowRow(
-                        onShare = onShare,
-                        onSave = onSave,
-                        onRestore = onRestore,
-                        onRemoveCompleted = onRemoveCompleted,
-                        isAuthorized = isAuthorized
-                    )
+ActionFlowRow(
+    onShare = onShare,
+    onRemoveCompleted = onRemoveCompleted,
+    isAuthorized = isAuthorized
+)
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.menu_show_completed)) },
                         leadingContent = { Icon(Icons.Default.Visibility, contentDescription = null) },
@@ -349,8 +345,6 @@ private fun TaskListAction(label: String, icon: androidx.compose.ui.graphics.vec
 @Composable
 private fun ActionFlowRow(
     onShare: () -> Unit,
-    onSave: () -> Unit,
-    onRestore: () -> Unit,
     onRemoveCompleted: () -> Unit,
     isAuthorized: Boolean
 ) {
@@ -363,16 +357,6 @@ private fun ActionFlowRow(
             headlineContent = { Text(stringResource(R.string.menu_share)) },
             leadingContent = { Icon(Icons.Default.Share, contentDescription = null) },
             modifier = Modifier.clickable(enabled = isAuthorized, onClick = onShare)
-        )
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.menu_save)) },
-            leadingContent = { Icon(Icons.Default.Save, contentDescription = null) },
-            modifier = Modifier.clickable(enabled = isAuthorized, onClick = onSave)
-        )
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.menu_restore)) },
-            leadingContent = { Icon(Icons.Default.Restore, contentDescription = null) },
-            modifier = Modifier.clickable(enabled = isAuthorized, onClick = onRestore)
         )
         ListItem(
             headlineContent = { Text(stringResource(R.string.menu_remove_completed)) },

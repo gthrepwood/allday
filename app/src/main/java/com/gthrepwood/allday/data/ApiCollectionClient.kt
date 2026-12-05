@@ -93,8 +93,11 @@ class ApiCollectionClient {
             }
         }
 
-    /** Returns the `web` URL from GET /settings (link to the web interface), or null. */
-    suspend fun getWebUrl(base: String, token: String): String? =
+    /** Server-provided settings from GET /settings: web interface URL and Google client ID. */
+    data class ServerSettings(val web: String?, val googleClientId: String?)
+
+    /** Returns the `web` URL and `google_client_id` from GET /settings, or null on failure. */
+    suspend fun getSettings(base: String, token: String): ServerSettings? =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()
                 .url("$base/settings")
@@ -103,8 +106,13 @@ class ApiCollectionClient {
             client.newCall(request).execute().use { response ->
                 val body = if (response.isSuccessful) response.body?.string() else null
                     ?: return@withContext null
-                runCatching { JSONObject(body).optString("web") }
-                    .getOrNull()?.takeIf { it.isNotBlank() }
+                runCatching {
+                    val json = JSONObject(body)
+                    ServerSettings(
+                        web = json.optString("web").takeIf { it.isNotBlank() },
+                        googleClientId = json.optString("google_client_id").takeIf { it.isNotBlank() }
+                    )
+                }.getOrNull()
             }
         }
 
