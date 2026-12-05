@@ -2,6 +2,7 @@
     <string name="app_name">Teendők</string>
     <string name="menu_save">Beállítások Mentése</string>
     <string name="menu_restore">Beállítások Visszaállítása</string>
+    <string name="settings_saved">Beállítások mentve</string>
     <string name="menu_about">Névjegy</string>
     <string name="menu_settings">Beállítások</string>
     <string name="menu_remove_completed">Teljesített feladatok törlése</string>
@@ -25,6 +26,9 @@
     <string name="sort_name">Név szerint</string>
     <string name="sort_added_at">Hozzáadás ideje szerint</string>
     <string name="action_add">Új feladat</string>
+    <string name="add_multiple">Több hozzáadása</string>
+    <string name="add">Hozzáadás</string>
+    <string name="hint_add_multiple">Soronként egy feladat</string>
     <string name="hint_new_task">Új feladat</string>
     <string name="empty_list">Nincs még feladat</string>
     <string name="ws_url">WebSocket URL</string>

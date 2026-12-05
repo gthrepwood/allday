@@ -2,6 +2,7 @@
     <string name="app_name">任务</string>
     <string name="menu_save">保存设置</string>
     <string name="menu_restore">恢复设置</string>
+    <string name="settings_saved">设置已保存</string>
     <string name="menu_about">关于</string>
     <string name="menu_settings">设置</string>
     <string name="menu_remove_completed">删除已完成任务</string>
@@ -25,6 +26,9 @@
     <string name="sort_name">按名称</string>
     <string name="sort_added_at">按添加日期</string>
     <string name="action_add">新任务</string>
+    <string name="add_multiple">批量添加</string>
+    <string name="add">添加</string>
+    <string name="hint_add_multiple">每行一个任务</string>
     <string name="hint_new_task">新任务</string>
     <string name="ok">确定</string>
     <string name="more">更多</string>

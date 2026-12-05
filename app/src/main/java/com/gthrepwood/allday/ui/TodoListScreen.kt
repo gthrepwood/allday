@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
@@ -86,6 +87,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gthrepwood.allday.R
 import com.gthrepwood.allday.TodoUiState
@@ -117,6 +120,7 @@ fun TodoListScreen(
     onEditConsumed: () -> Unit = {}
 ) {
     var showInput by remember { mutableStateOf(false) }
+    var showAddMultiple by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val isAuthorized by viewModel.isAuthorized.collectAsStateWithLifecycle()
@@ -171,7 +175,12 @@ fun TodoListScreen(
                         Icon(Icons.Default.Menu, stringResource(R.string.menu))
                     }
                 },
-                actions = { ConnectionDot(state.connected, state.wsError) }
+                actions = {
+                    IconButton(onClick = { showAddMultiple = true }) {
+                        Icon(Icons.Default.Notes, stringResource(R.string.add_multiple))
+                    }
+                    ConnectionDot(state.connected, state.wsError)
+                }
             )
         },
         floatingActionButton = {
@@ -282,6 +291,111 @@ fun TodoListScreen(
             }
         }
     }
+
+    if (showAddMultiple) {
+        AddMultipleDialog(
+            onAdd = { lines ->
+                lines.forEach { onAdd(it, "", "", 0) }
+                showAddMultiple = false
+            },
+            onCancel = { showAddMultiple = false }
+        )
+    }
+}
+
+@Composable
+private fun AddMultipleDialog(
+    onAdd: (List<String>) -> Unit,
+    onCancel: () -> Unit
+) {
+    var text by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+        keyboard?.show()
+    }
+
+    Dialog(
+        onDismissRequest = onCancel,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onCancel) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                    }
+                    Text(
+                        text = stringResource(R.string.add_multiple),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+                TextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(top = 8.dp)
+                        .focusRequester(focusRequester),
+                    placeholder = { Text(stringResource(R.string.hint_add_multiple)) }
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            val lines = parseLines(text)
+                            if (lines.isNotEmpty()) onAdd(lines)
+                        },
+                        enabled = text.isNotBlank(),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.add))
+                    }
+                    OutlinedButton(
+                        onClick = onCancel,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun parseLines(raw: String): List<String> {
+    val lines = raw.split("\n")
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    if (lines.isEmpty()) return emptyList()
+    val prefix = commonPrefix(lines)
+    return lines.map { it.removePrefix(prefix).trim() }.filter { it.isNotEmpty() }
+}
+
+private fun commonPrefix(lines: List<String>): String {
+    if (lines.size < 2) return ""
+    var prefix = lines.first()
+    for (line in lines.drop(1)) {
+        var i = 0
+        val max = minOf(prefix.length, line.length)
+        while (i < max && prefix[i] == line[i]) i++
+        prefix = prefix.substring(0, i)
+        if (prefix.isEmpty()) return ""
+    }
+    return prefix
 }
 
 @Composable
