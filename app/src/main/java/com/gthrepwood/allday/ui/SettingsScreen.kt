@@ -133,6 +133,7 @@ fun SettingsScreen(
             LocaleMode.ZH -> Locale("zh", "")
             LocaleMode.FR -> Locale("fr", "")
             LocaleMode.DE -> Locale("de", "")
+            LocaleMode.VI -> Locale("vi", "")
         }
         if (activity.resources.configuration.locale.language != target.language) {
             activity.applyLocale(locale)
@@ -790,7 +791,8 @@ private fun LanguageDropdown(
         LocaleMode.HU to R.string.language_hu,
         LocaleMode.ZH to R.string.language_zh,
         LocaleMode.FR to R.string.language_fr,
-        LocaleMode.DE to R.string.language_de
+        LocaleMode.DE to R.string.language_de,
+        LocaleMode.VI to R.string.language_vi
     )
     val selectedRes = locales.first { it.first == selected }.second
     DropdownField(stringResource(selectedRes), expanded, onExpandedChange, modifier) {

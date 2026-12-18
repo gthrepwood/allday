@@ -8,7 +8,7 @@ import java.io.File
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-enum class LocaleMode { DEVICE_DEFAULT, EN, HU, ZH, FR, DE }
+enum class LocaleMode { DEVICE_DEFAULT, EN, HU, ZH, FR, DE, VI }
 
 enum class SortOrder { NAME, ADDED_AT }
 

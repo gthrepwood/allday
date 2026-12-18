@@ -174,6 +174,7 @@ class SyncManager(
         com.gthrepwood.allday.data.LocaleMode.ZH -> "zh"
         com.gthrepwood.allday.data.LocaleMode.FR -> "fr"
         com.gthrepwood.allday.data.LocaleMode.DE -> "de"
+        com.gthrepwood.allday.data.LocaleMode.VI -> "vi"
         com.gthrepwood.allday.data.LocaleMode.DEVICE_DEFAULT -> app.resources.configuration.locales.get(0).language
     }
 

@@ -407,6 +407,7 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         LocaleMode.ZH -> "zh"
         LocaleMode.FR -> "fr"
         LocaleMode.DE -> "de"
+        LocaleMode.VI -> "vi"
         LocaleMode.DEVICE_DEFAULT -> app.resources.configuration.locales.get(0).language
     }
 

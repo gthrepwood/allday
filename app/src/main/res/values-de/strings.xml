@@ -74,6 +74,7 @@
     <string name="language_zh">Chinesisch (vereinfacht)</string>
     <string name="language_fr">Französisch</string>
     <string name="language_de">Deutsch</string>
+    <string name="language_vi">Vietnamesisch</string>
     <string name="select_language">Sprache auswählen</string>
     <string name="back">Zurück</string>
     <string name="menu">Menü</string>
