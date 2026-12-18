@@ -62,3 +62,5 @@ adb logcat | grep -iE "FATAL|Exception|AndroidRuntime|TodoListScreen|TodoViewMod
 
 ## Useful Tools
 - [Android Asset Studio](https://romannurik.github.io/AndroidAssetStudio) — Generate adaptive icons, notifications, and other assets from source images. Used for the app icon.
+
+[![Build and publish Android release](https://github.com/gthrepwood/allday/actions/workflows/release.yml/badge.svg)](https://github.com/gthrepwood/allday/actions/workflows/release.yml)
