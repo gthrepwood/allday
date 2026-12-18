@@ -60,7 +60,9 @@ class SyncManager(
             commitDeletions()
 
             // Pull fresh items from the server first.
-            val received = runCatching { api.loadTodos(base, token, auth.datastore()) }.getOrNull().orEmpty()
+            val received = runCatching { api.loadTodos(base, token, auth.datastore()) }
+                .onFailure { Log.w(TAG, "refresh: pull failed, keeping local data: ${it.message}") }
+                .getOrNull() ?: return@launch
             Log.d(TAG, "refresh: received ${received.size} items from server")
             val remoteIds = received.map { it.id }.toSet()
 
@@ -69,13 +71,9 @@ class SyncManager(
                 runCatching { api.saveTodo(base, token, todo, auth.datastoreKey()) }
             }
 
-            val localBefore = repo.todos.first().map { it.id }.toSet()
-
             // Merge server state into local cache.
+            // (Local-only items were just pushed above, so they are kept, not pruned.)
             repo.merge(received)
-
-            // Remove local items no longer present on the server.
-            repo.todos.first().filter { it.id !in remoteIds }.forEach { repo.delete(it.id) }
 
             // Also refresh categories.
             val locale = localeFor(settings.locale)

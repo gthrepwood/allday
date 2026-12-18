@@ -82,6 +82,9 @@ class WebSocketClient(private val scope: CoroutineScope) {
         .build()
     private var ws: WebSocket? = null
 
+    /** Incremented on every connect(); callbacks from older sockets are ignored. */
+    @Volatile private var generation = 0
+
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected
 
@@ -119,8 +122,10 @@ class WebSocketClient(private val scope: CoroutineScope) {
         val ipVer = host?.let { preferredIpVersion(it) }
         _connectedIpVersion.value = ipVer
         val request = Request.Builder().url(url).build()
+        val myGeneration = ++generation
         ws = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (myGeneration != generation) return
                 _connectedHost.value = host
                 _connected.value = true
                 _connectedUrl.value = url
@@ -132,6 +137,7 @@ class WebSocketClient(private val scope: CoroutineScope) {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (myGeneration != generation) return
                 runCatching { ApiEvent.fromJson(text) }
                     .onSuccess { event ->
                         Log.d(TAG, "change: action=${event.action} datastore=${event.datastore} key=${event.key} value=${event.value}")
@@ -140,6 +146,7 @@ class WebSocketClient(private val scope: CoroutineScope) {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (myGeneration != generation) return
                 _connected.value = false
                 if (response?.code == 401) {
                     _unauthorized.value = true
@@ -153,6 +160,7 @@ class WebSocketClient(private val scope: CoroutineScope) {
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (myGeneration != generation) return
                 _connected.value = false
                 _connectedHost.value = null
                 _connectedUrl.value = null
@@ -164,6 +172,7 @@ class WebSocketClient(private val scope: CoroutineScope) {
     }
 
     fun disconnect() {
+        generation++
         ws?.cancel()
         ws = null
         _connected.value = false

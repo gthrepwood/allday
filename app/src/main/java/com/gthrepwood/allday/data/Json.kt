@@ -29,6 +29,7 @@ object Json {
                     .put("notes", t.notes)
                     .put("emoji", t.emoji)
                     .put("color", t.color)
+                    .put("created", t.created)
             )
         }
         return array.toString(2)

@@ -123,8 +123,8 @@ class ApiCollectionClient {
                 .header("Authorization", "Bearer $token")
                 .build()
             client.newCall(request).execute().use { response ->
-                val body = if (response.isSuccessful) response.body?.string() else null
-                    ?: return@withContext emptyList()
+                if (!response.isSuccessful) throw java.io.IOException("HTTP ${response.code}")
+                val body = response.body?.string() ?: throw java.io.IOException("Empty response")
                 val array = JSONObject(body).optJSONArray("records") ?: return@withContext emptyList()
                 (0 until array.length()).mapNotNull { i ->
                     val record = array.getJSONObject(i)
@@ -147,6 +147,7 @@ class ApiCollectionClient {
                 .put("notes", todo.notes)
                 .put("emoji", todo.emoji)
                 .put("color", todo.color)
+                .put("created", todo.created)
                 .toString()
             val body = JSONObject()
                 .put("datastore", DATASTORE)
