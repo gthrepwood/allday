@@ -62,7 +62,7 @@ Do not break any of the following features when changing code. Build + unit test
 - **Login section**: WS URL, login name, password (hidden when Google ID token present), Google sign-in / logout buttons, error display.
 - **Order section**: Sort chips — Name / Added At.
 - **Appearance section**: Theme dropdown — System / Light / Dark (replaced chip row); Color theme chips (8 colors with emoji + selected border) remain.
-- **Language section**: Inline row `{bold Select language}: {dropdown}`. Dropdown opens anchored to the clicked field. Options: Device Default, English, Hungarian, Chinese, French, German.
+- **Language section**: Inline row `{bold Select language}: {dropdown}`. Dropdown opens anchored to the clicked field. Options: Device Default, English, Hungarian, Chinese, French, German, Vietnamese.
   - **Immediate switch**: Selecting a language calls `activity.applyLocale(locale)` → `recreate()` so the UI switches language instantly (no Save required).
   - Separate `languageExpanded` state — opening language dropdown does not open category dropdown.
 - **Categories section**: Inline row `{bold Categories}: {dropdown}`. Dropdown opens anchored to the clicked field. Lists predefined category names + "None".
