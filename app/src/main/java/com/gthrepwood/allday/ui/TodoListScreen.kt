@@ -269,9 +269,8 @@ fun TodoListScreen(
                     Text(
                         text = buildString {
                             append(status)
-                            if (connectedHost != null) append(" ($connectedHost")
-                            if (connectedIpVersion != null) append(", $connectedIpVersion)")
-                            else if (connectedHost != null) append(")")
+                            // The status text may already contain the host (e.g. "Connected! (host, IPv4)").
+                            if (connectedHost != null && !status.contains(connectedHost!!)) append(" ($connectedHost)")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
