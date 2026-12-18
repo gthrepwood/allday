@@ -870,6 +870,7 @@ fun EditTodoScreen(
     var emojiExpanded by remember { mutableStateOf(false) }
     var colorExpanded by remember { mutableStateOf(false) }
     var showUnsavedDialog by remember { mutableStateOf(false) }
+    var showNotesCopiedDialog by remember { mutableStateOf(false) }
 
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -1012,7 +1013,23 @@ fun EditTodoScreen(
 
             Spacer(Modifier.height(3.dp))
 
-            Text(stringResource(R.string.notes), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 3.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(bottom = 3.dp)
+            ) {
+                Text(
+                    stringResource(R.string.notes),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("", notes))
+                    showNotesCopiedDialog = true
+                }) {
+                    Text("📎", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
 
             // 1.notes_box
             BoxWithConstraints(
@@ -1090,6 +1107,19 @@ fun EditTodoScreen(
             dismissButton = {
                 OutlinedButton(onClick = { showUnsavedDialog = false }) {
                     Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    if (showNotesCopiedDialog) {
+        AlertDialog(
+            onDismissRequest = { showNotesCopiedDialog = false },
+            title = { Text(stringResource(R.string.notes)) },
+            text = { Text(stringResource(R.string.notes_copied)) },
+            confirmButton = {
+                FilledTonalButton(onClick = { showNotesCopiedDialog = false }) {
+                    Text(stringResource(R.string.ok))
                 }
             }
         )

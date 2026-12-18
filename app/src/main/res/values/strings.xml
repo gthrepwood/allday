@@ -52,6 +52,7 @@
     <string name="unsaved_changes_message">You have unsaved changes. Discard and exit?</string>
     <string name="discard">Discard</string>
     <string name="notes">Notes</string>
+    <string name="notes_copied">Notes copyied to clipboard</string>
     <string name="emoji">Emoji</string>
     <string name="color">Color</string>
     <string name="empty_list">No tasks yet</string>
