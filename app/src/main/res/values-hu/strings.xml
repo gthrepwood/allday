@@ -80,4 +80,5 @@
     <string name="google_sign_in_result">Google Bejelentkezés Eredménye</string>
     <string name="google_sign_in_steps">Google Bejelentkezés Lépései</string>
     <string name="ok">OK</string>
+    <string name="notes_copied">Jegyzetek a vágólapra másolva</string>
 </resources>
