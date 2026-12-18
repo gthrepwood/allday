@@ -46,7 +46,9 @@ jobs:
           from pathlib import Path
 
           def escape(value):
-              return ''.join('\\\\' if char == '\\\\' else '\\n' if char == '\n' else '\\r' if char == '\r' else '\\t' if char == '\t' else '\\' + char if char in ' =:#!' else char for char in value)
+              backslash = chr(92)
+              escapes = {backslash: backslash * 2, '\n': backslash + 'n', '\r': backslash + 'r', '\t': backslash + 't'}
+              return ''.join(escapes.get(char, backslash + char if char in ' =:#!' else char) for char in value)
 
           properties = {
               'storeFile': 'secrets/release.jks',
@@ -54,7 +56,7 @@ jobs:
               'keyAlias': os.environ['ANDROID_KEY_ALIAS'],
               'keyPassword': os.environ['ANDROID_KEY_PASSWORD'],
           }
-          Path('keystore.properties').write_text(''.join(f'{key}={escape(value)}\\n' for key, value in properties.items()))
+          Path('keystore.properties').write_text(''.join(f'{key}={escape(value)}\n' for key, value in properties.items()))
           PY
 
       - name: Build signed release APK
