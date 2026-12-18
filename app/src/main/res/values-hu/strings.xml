@@ -43,6 +43,9 @@
     <string name="language_en">Angol</string>
     <string name="language_hu">Magyar</string>
     <string name="language_zh">Kínai</string>
+    <string name="language_fr">Francia</string>
+    <string name="language_de">Német</string>
+    <string name="select_language">Nyelv kiválasztása</string>
     <string name="back">Vissza</string>
     <string name="menu">Menü</string>
     <string name="delete">Törlés</string>
@@ -62,6 +65,10 @@
     <string name="todo_category_none">Nincs</string>
     <string name="select_category_item">Válassz egy elemet a hozzáadáshoz</string>
     <string name="completed_hidden">(%1$d. befejezett feladat)</string>
+    <string name="hide_completed">Befejezett feladatok elrejtése</string>
+    <string name="remove_completed_title">Befejezett feladatok eltávolítása</string>
+    <string name="remove_completed_message">%1$d befejezett feladat törlése?</string>
+    <string name="remove_completed_yes">Eltávolítás</string>
     <string name="google_sign_in">Bejelentkezés Google-lel</string>
     <string name="google_sign_in_button">Bejelentkezés Google-lel</string>
     <string name="google_sign_out">Kijelentkezés</string>

@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
             LocaleMode.EN -> Locale("en", "")
             LocaleMode.HU -> Locale("hu", "")
             LocaleMode.ZH -> Locale("zh", "")
+            LocaleMode.FR -> Locale("fr", "")
+            LocaleMode.DE -> Locale("de", "")
         }
         val current = resources.configuration.locale
         if (current.language == target.language) return

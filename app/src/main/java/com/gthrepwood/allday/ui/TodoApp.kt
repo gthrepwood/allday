@@ -61,6 +61,8 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                 LocaleMode.EN -> Locale("en", "")
                 LocaleMode.HU -> Locale("hu", "")
                 LocaleMode.ZH -> Locale("zh", "")
+                LocaleMode.FR -> Locale("fr", "")
+                LocaleMode.DE -> Locale("de", "")
             }
             if (activity.resources.configuration.locale.language != target.language) {
                 activity.applyLocale(settings.locale)
@@ -144,8 +146,24 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                         pendingDeletions = pendingDeletions,
                         onRefresh = { viewModel.refresh() },
                         editTodoId = editTodoId,
-                        onEditConsumed = { editTodoId = null }
+                        onEditConsumed = { editTodoId = null },
+                        onUpdateSettings = { viewModel.updateSettings(it) },
+                        onEditNavigate = { todoId -> navController.navigate("edit/$todoId") }
                     )
+                }
+                composable("edit/{todoId}") { backStackEntry ->
+                    val todoId = backStackEntry.arguments?.getString("todoId") ?: ""
+                    val todo = state.todos.find { it.id == todoId }
+                    if (todo != null) {
+                        EditTodoScreen(
+                            todo = todo,
+                            onSave = { updated ->
+                                viewModel.edit(updated, updated.text, updated.notes, updated.emoji, updated.color)
+                                navController.popBackStack()
+                            },
+                            onCancel = { navController.popBackStack() }
+                        )
+                    }
                 }
 composable("settings") {
     val categories by viewModel.categories.collectAsStateWithLifecycle()

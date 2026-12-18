@@ -59,3 +59,6 @@ APK: `app/build/outputs/apk/release/allday-release-1.20.apk`
 ```bash
 adb logcat | grep -iE "FATAL|Exception|AndroidRuntime|TodoListScreen|TodoViewModel|ApiWS"
 ```
+
+## Useful Tools
+- [Android Asset Studio](https://romannurik.github.io/AndroidAssetStudio) — Generate adaptive icons, notifications, and other assets from source images. Used for the app icon.

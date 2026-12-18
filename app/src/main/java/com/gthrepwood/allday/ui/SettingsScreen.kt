@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Color
@@ -30,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,10 +59,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gthrepwood.allday.R
+import com.gthrepwood.allday.MainActivity
 import com.gthrepwood.allday.data.ColorTheme
 import com.gthrepwood.allday.data.Json
 import com.gthrepwood.allday.data.LocaleMode
@@ -76,8 +82,9 @@ import com.google.android.gms.common.api.ApiException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: Settings,
@@ -92,7 +99,10 @@ fun SettingsScreen(
     onShowQr: () -> Unit,
     isAuthorized: Boolean
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var languageExpanded by remember { mutableStateOf(false) }
+    var categoryExpanded by remember { mutableStateOf(false) }
+    var themeExpanded by remember { mutableStateOf(false) }
+    var sortExpanded by remember { mutableStateOf(false) }
     var showLoggedOutDialog by remember { mutableStateOf(false) }
     var showSavedDialog by remember { mutableStateOf(false) }
     var signInSteps by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -113,6 +123,21 @@ fun SettingsScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(locale) {
+        val activity = context as? MainActivity ?: return@LaunchedEffect
+        val target = when (locale) {
+            LocaleMode.DEVICE_DEFAULT -> Locale.getDefault()
+            LocaleMode.EN -> Locale("en", "")
+            LocaleMode.HU -> Locale("hu", "")
+            LocaleMode.ZH -> Locale("zh", "")
+            LocaleMode.FR -> Locale("fr", "")
+            LocaleMode.DE -> Locale("de", "")
+        }
+        if (activity.resources.configuration.locale.language != target.language) {
+            activity.applyLocale(locale)
+        }
+    }
 
     val googleSignInClient = remember(context, settings.googleClientId) {
         val builder = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -275,116 +300,160 @@ fun SettingsScreen(
                 )
             }
 
-            SectionHeader(stringResource(R.string.section_google_sign_in))
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { startSignIn() },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(stringResource(R.string.google_sign_in_button))
-                    }
-                    if (settings.googleIdToken.isNotBlank()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small)
+            ) {
+                // google sign-in | [button]
+                SettingsTableRow(
+                    title = stringResource(R.string.section_google_sign_in),
+                    showDivider = false
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = {
-                                onLogout()
-                                loginName = ""
-                                password = ""
-                                showLoggedOutDialog = true
-                            },
+                            onClick = { startSignIn() },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(stringResource(R.string.log_out))
+                            Text(stringResource(R.string.google_sign_in_button))
+                        }
+                        if (settings.googleIdToken.isNotBlank()) {
+                            Button(
+                                onClick = {
+                                    onLogout()
+                                    loginName = ""
+                                    password = ""
+                                    showLoggedOutDialog = true
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.log_out))
+                            }
                         }
                     }
                 }
-                if (settings.googleIdToken.isNotBlank()) {
-                    Text(
-                        text = context.getString(R.string.google_sign_in) + " ✓",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                if (settings.googleClientId.isBlank()) {
-                    Text(
-                        text = stringResource(R.string.google_client_id_missing),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                errorMessage?.let { error ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "❌",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                            Text(
-                                text = stringResource(R.string.google_sign_in_error),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (settings.googleIdToken.isNotBlank()) {
                         Text(
-                            text = error,
+                            text = context.getString(R.string.google_sign_in) + " ✓",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (settings.googleClientId.isBlank()) {
+                        Text(
+                            text = stringResource(R.string.google_client_id_missing),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
                     }
+                    errorMessage?.let { error ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "❌",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    text = stringResource(R.string.google_sign_in_error),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            Text(
+                                text = error,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                // list order | [dropdown]
+                SettingsTableRow(title = stringResource(R.string.section_order)) {
+                    SortDropdown(
+                        selected = sortOrder,
+                        onSortSelected = { sortOrder = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        expanded = sortExpanded,
+                        onExpandedChange = { sortExpanded = it }
+                    )
+                }
+
+                // appearance | [dropdown]
+                SettingsTableRow(
+                    title = stringResource(R.string.section_appearance),
+                    showDivider = false
+                ) {
+                    ThemeDropdown(
+                        selected = theme,
+                        onThemeSelected = { theme = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        expanded = themeExpanded,
+                        onExpandedChange = { themeExpanded = it }
+                    )
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ColorThemeChip(ColorTheme.BLACK, colorTheme) { colorTheme = it }
+                    ColorThemeChip(ColorTheme.PURPLE, colorTheme) { colorTheme = it }
+                    ColorThemeChip(ColorTheme.BLUE, colorTheme) { colorTheme = it }
+                    ColorThemeChip(ColorTheme.GREEN, colorTheme) { colorTheme = it }
+                    ColorThemeChip(ColorTheme.PINK, colorTheme) { colorTheme = it }
+                    ColorThemeChip(ColorTheme.ORANGE, colorTheme) { colorTheme = it }
+                    ColorThemeChip(ColorTheme.TEAL, colorTheme) { colorTheme = it }
+                    ColorThemeChip(ColorTheme.INDIGO, colorTheme) { colorTheme = it }
+                    ColorThemeChip(ColorTheme.RED, colorTheme) { colorTheme = it }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                // select language | [dropdown]
+                SettingsTableRow(title = stringResource(R.string.select_language)) {
+                    LanguageDropdown(
+                        selected = locale,
+                        onLocaleSelected = { newLocale ->
+                            locale = newLocale
+                            onUpdate { it.copy(locale = newLocale) }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        expanded = languageExpanded,
+                        onExpandedChange = { languageExpanded = it }
+                    )
+                }
+
+                // categories | [dropdown]
+                SettingsTableRow(
+                    title = stringResource(R.string.section_categories),
+                    showDivider = false
+                ) {
+                    CategoryDropdown(
+                        categories = categories,
+                        selectedName = todoCategory.takeIf { it.isNotBlank() } ?: noneCategoryName,
+                        noneCategoryName = noneCategoryName,
+                        onCategorySelected = { categoryName ->
+                            todoCategory = if (categoryName == noneCategoryName) "" else categoryName
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        expanded = categoryExpanded,
+                        onExpandedChange = { categoryExpanded = it }
+                    )
                 }
             }
-
-            SectionHeader(stringResource(R.string.section_order))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SortChip(SortOrder.NAME, sortOrder, R.string.sort_name) { sortOrder = it }
-                SortChip(SortOrder.ADDED_AT, sortOrder, R.string.sort_added_at) { sortOrder = it }
-            }
-
-            SectionHeader(stringResource(R.string.section_appearance))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeChip(ThemeMode.SYSTEM, theme, R.string.theme_system) { theme = it }
-                ThemeChip(ThemeMode.LIGHT, theme, R.string.theme_light) { theme = it }
-                ThemeChip(ThemeMode.DARK, theme, R.string.theme_dark) { theme = it }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ColorThemeChip(ColorTheme.BLACK, colorTheme) { colorTheme = it }
-                ColorThemeChip(ColorTheme.PURPLE, colorTheme) { colorTheme = it }
-                ColorThemeChip(ColorTheme.BLUE, colorTheme) { colorTheme = it }
-                ColorThemeChip(ColorTheme.GREEN, colorTheme) { colorTheme = it }
-                ColorThemeChip(ColorTheme.PINK, colorTheme) { colorTheme = it }
-                ColorThemeChip(ColorTheme.ORANGE, colorTheme) { colorTheme = it }
-                ColorThemeChip(ColorTheme.TEAL, colorTheme) { colorTheme = it }
-                ColorThemeChip(ColorTheme.INDIGO, colorTheme) { colorTheme = it }
-                ColorThemeChip(ColorTheme.RED, colorTheme) { colorTheme = it }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LanguageChip(LocaleMode.DEVICE_DEFAULT, locale, R.string.language_device_default) { locale = it }
-                LanguageChip(LocaleMode.EN, locale, R.string.language_en) { locale = it }
-                LanguageChip(LocaleMode.HU, locale, R.string.language_hu) { locale = it }
-                LanguageChip(LocaleMode.ZH, locale, R.string.language_zh) { locale = it }
-            }
-
-            SectionHeader(stringResource(R.string.section_categories))
-            CategoryDropdown(
-                categories = categories,
-                selectedName = todoCategory.takeIf { it.isNotBlank() } ?: noneCategoryName,
-                noneCategoryName = noneCategoryName,
-                onCategorySelected = { categoryName ->
-                    todoCategory = if (categoryName == noneCategoryName) "" else categoryName
-                },
-                modifier = Modifier.fillMaxWidth(),
-                expanded = expanded,
-                onExpandedChange = { expanded = it }
-            )
 
             SectionHeader(stringResource(R.string.section_actions))
             Card(
@@ -530,47 +599,6 @@ private fun stripMarker(step: String): String =
     else step
 
 @Composable
-private fun CategoryDropdown(
-    categories: List<TodoCategory>,
-    selectedName: String,
-    noneCategoryName: String,
-    onCategorySelected: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit
-) {
-    val categoryNames = categories.map { it.name }
-    
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(16.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable { onExpandedChange(!expanded) }
-    ) {
-        Text(
-            text = selectedName,
-            style = MaterialTheme.typography.bodyLarge
-        )
-    }
-
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = { onExpandedChange(false) }
-    ) {
-        categoryNames.forEach { name ->
-            DropdownMenuItem(
-                text = { Text(name) },
-                onClick = {
-                    onCategorySelected(name)
-                    onExpandedChange(false)
-                }
-            )
-        }
-    }
-}
-
-@Composable
 private fun SortChip(
     order: SortOrder,
     selected: SortOrder,
@@ -633,4 +661,170 @@ private fun LanguageChip(
         onClick = { onSelect(mode) },
         label = { Text(stringResource(labelRes)) }
     )
+}
+
+@Composable
+private fun SettingsTableRow(
+    title: String,
+    showDivider: Boolean = true,
+    value: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = title,
+            modifier = Modifier.weight(0.4f),
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+        )
+        Box(modifier = Modifier.weight(0.6f), contentAlignment = Alignment.CenterEnd) {
+            value()
+        }
+    }
+    if (showDivider) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun DropdownField(
+    text: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    menu: @Composable () -> Unit
+) {
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable { onExpandedChange(!expanded) }
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = text,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Text("▾", style = MaterialTheme.typography.bodyLarge)
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) }
+        ) {
+            menu()
+        }
+    }
+}
+
+@Composable
+private fun SortDropdown(
+    selected: SortOrder,
+    onSortSelected: (SortOrder) -> Unit,
+    modifier: Modifier = Modifier,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit
+) {
+    val orders = listOf(
+        SortOrder.NAME to R.string.sort_name,
+        SortOrder.ADDED_AT to R.string.sort_added_at
+    )
+    val selectedRes = orders.first { it.first == selected }.second
+    DropdownField(stringResource(selectedRes), expanded, onExpandedChange, modifier) {
+        orders.forEach { (order, res) ->
+            DropdownMenuItem(
+                text = { Text(stringResource(res)) },
+                onClick = {
+                    onSortSelected(order)
+                    onExpandedChange(false)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeDropdown(
+    selected: ThemeMode,
+    onThemeSelected: (ThemeMode) -> Unit,
+    modifier: Modifier = Modifier,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit
+) {
+    val themes = listOf(
+        ThemeMode.SYSTEM to R.string.theme_system,
+        ThemeMode.LIGHT to R.string.theme_light,
+        ThemeMode.DARK to R.string.theme_dark
+    )
+    val selectedRes = themes.first { it.first == selected }.second
+    DropdownField(stringResource(selectedRes), expanded, onExpandedChange, modifier) {
+        themes.forEach { (mode, res) ->
+            DropdownMenuItem(
+                text = { Text(stringResource(res)) },
+                onClick = {
+                    onThemeSelected(mode)
+                    onExpandedChange(false)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun LanguageDropdown(
+    selected: LocaleMode,
+    onLocaleSelected: (LocaleMode) -> Unit,
+    modifier: Modifier = Modifier,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit
+) {
+    val locales = listOf(
+        LocaleMode.DEVICE_DEFAULT to R.string.language_device_default,
+        LocaleMode.EN to R.string.language_en,
+        LocaleMode.HU to R.string.language_hu,
+        LocaleMode.ZH to R.string.language_zh,
+        LocaleMode.FR to R.string.language_fr,
+        LocaleMode.DE to R.string.language_de
+    )
+    val selectedRes = locales.first { it.first == selected }.second
+    DropdownField(stringResource(selectedRes), expanded, onExpandedChange, modifier) {
+        locales.forEach { (mode, res) ->
+            DropdownMenuItem(
+                text = { Text(stringResource(res)) },
+                onClick = {
+                    onLocaleSelected(mode)
+                    onExpandedChange(false)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryDropdown(
+    categories: List<TodoCategory>,
+    selectedName: String,
+    noneCategoryName: String,
+    onCategorySelected: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit
+) {
+    DropdownField(selectedName, expanded, onExpandedChange, modifier) {
+        categories.map { it.name }.forEach { name ->
+            DropdownMenuItem(
+                text = { Text(name) },
+                onClick = {
+                    onCategorySelected(name)
+                    onExpandedChange(false)
+                }
+            )
+        }
+    }
 }

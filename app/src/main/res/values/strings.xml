@@ -47,6 +47,10 @@
     <string name="hint_new_task">New task</string>
     <string name="ok">OK</string>
     <string name="more">More</string>
+    <string name="edit_item">Edit Item</string>
+    <string name="unsaved_changes">Unsaved changes</string>
+    <string name="unsaved_changes_message">You have unsaved changes. Discard and exit?</string>
+    <string name="discard">Discard</string>
     <string name="notes">Notes</string>
     <string name="emoji">Emoji</string>
     <string name="color">Color</string>
@@ -72,6 +76,9 @@
     <string name="language_en">English</string>
     <string name="language_hu">Magyar</string>
     <string name="language_zh">简体中文</string>
+    <string name="language_fr">Français</string>
+    <string name="language_de">Deutsch</string>
+    <string name="select_language">Select language</string>
     <string name="back">Back</string>
     <string name="menu">Menu</string>
     <string name="delete">Delete</string>
@@ -93,6 +100,7 @@
     <string name="todo_category_none">None</string>
     <string name="select_category_item">Select an item to add</string>
     <string name="completed_hidden">(%1$d. completed task)</string>
+    <string name="hide_completed">Hide completed tasks</string>
     <string name="google_sign_in">Sign in with Google</string>
     <string name="google_sign_in_button">Sign in with Google</string>
     <string name="google_sign_out">Sign out</string>
@@ -120,4 +128,7 @@
     <string name="section_categories">Categories</string>
     <string name="section_actions">Actions</string>
     <string name="section_authorization">Authorization</string>
+    <string name="remove_completed_title">Remove completed tasks</string>
+    <string name="remove_completed_message">Delete all %1$d completed tasks?</string>
+    <string name="remove_completed_yes">Remove</string>
 </resources>

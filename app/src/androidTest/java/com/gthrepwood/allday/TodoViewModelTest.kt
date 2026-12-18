@@ -5,12 +5,14 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.gthrepwood.allday.data.AppDatabase
+import com.gthrepwood.allday.data.Todo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -79,5 +81,20 @@ class TodoViewModelTest {
         viewModel.edit(added, "")
         val unchanged = viewModel.state.first { it.todos.single().id == added.id }.todos.single()
         assertEquals("Feladat", unchanged.text)
+    }
+
+    @Test
+    fun add_matchingCompleted_unchecksInsteadOfDuplicate() = runBlocking {
+        withContext(Dispatchers.IO) {
+            AppDatabase.get(app).todoDao().upsert(
+                Todo("existing", text = "Feladat", done = true, notes = "jegy", emoji = "😀", color = 0xFFE57373.toInt())
+            )
+        }
+        viewModel.add("Feladat", notes = "jegy", emoji = "😀", color = 0xFFE57373.toInt())
+        val state = viewModel.state.first { it.todos.isNotEmpty() }
+        assertEquals(1, state.todos.size)
+        val todo = state.todos.single()
+        assertEquals("Feladat", todo.text)
+        assertFalse(todo.done)
     }
 }

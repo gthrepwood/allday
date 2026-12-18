@@ -10,6 +10,10 @@ class TodoRepository(context: Context) {
     val todos: Flow<List<Todo>> = dao.observeAll()
 
     suspend fun upsert(todo: Todo) = dao.upsert(todo)
+
+    /** Finds a completed item matching all content attributes, or null. */
+    suspend fun findMatchingCompleted(text: String, notes: String, emoji: String, color: Int): Todo? =
+        dao.findMatchingCompleted(text, notes, emoji, color)
     suspend fun delete(id: String) = dao.delete(id)
     suspend fun deleteCompleted() = dao.deleteCompleted()
     suspend fun replaceAll(todos: List<Todo>) {

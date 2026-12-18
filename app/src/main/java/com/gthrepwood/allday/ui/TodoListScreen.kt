@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,12 +15,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -29,6 +38,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material3.AlertDialog
@@ -50,10 +61,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxState
-import androidx.compose.material3.rememberSwipeToDismissBoxState
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextButton
@@ -61,6 +68,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,15 +78,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.text.ClickableText
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -117,13 +128,18 @@ fun TodoListScreen(
     pendingDeletions: Map<String, Todo>,
     onRefresh: () -> Unit,
     editTodoId: String? = null,
-    onEditConsumed: () -> Unit = {}
+    onEditConsumed: () -> Unit = {},
+    onUpdateSettings: ((Settings) -> Settings) -> Unit = {},
+    onEditNavigate: (String) -> Unit = {}
 ) {
     var showInput by remember { mutableStateOf(false) }
     var showAddMultiple by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val isAuthorized by viewModel.isAuthorized.collectAsStateWithLifecycle()
+    val connectionStatus by viewModel.connectionStatus.collectAsStateWithLifecycle()
+    val connectedHost by viewModel.connectedHost.collectAsStateWithLifecycle()
+    val connectedIpVersion by viewModel.connectedIpVersion.collectAsStateWithLifecycle()
 
     // List selection state (main screen)
     var lists by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -200,13 +216,13 @@ fun TodoListScreen(
                 )
             }
 
-            PullToRefreshBox(
-                isRefreshing = state.refreshing,
-                onRefresh = onRefresh,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                val hiddenCompletedCount = state.todos.count { it.done } - state.visible.count { it.done }
-                Column(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f)) {
+                PullToRefreshBox(
+                    isRefreshing = state.refreshing,
+                    onRefresh = onRefresh,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Column(Modifier.fillMaxSize()) {
                     if (state.visible.isEmpty()) {
                         Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
                             Text(stringResource(R.string.empty_list), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -217,21 +233,50 @@ fun TodoListScreen(
                             .weight(1f)
                         ) {
                             items(state.visible, key = { it.id }, contentType = { "todo" }) { todo ->
-                                TodoRow(todo, settings, categories, onToggle, onEdit, onDelete, pendingDeletions.contains(todo.id), startInEdit = editTodoId == todo.id, onEditStarted = onEditConsumed)
+                                TodoRow(todo, settings, categories, onToggle, onEdit, onDelete, pendingDeletions.contains(todo.id), onEditNavigate, startInEdit = editTodoId == todo.id)
                             }
                         }
                     }
-                    if (hiddenCompletedCount > 0) {
-                        Text(
-                            text = stringResource(R.string.completed_hidden, hiddenCompletedCount),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    val completedCount = state.todos.count { it.done }
+                    if (completedCount > 0) {
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(16.dp)
                                 .wrapContentWidth(Alignment.CenterHorizontally)
-                        )
+                                .clickable {
+                                    onUpdateSettings { it.copy(showCompleted = !it.showCompleted) }
+                                }
+                        ) {
+                            Text(
+                                text = if (state.showCompleted) stringResource(R.string.hide_completed) else stringResource(R.string.completed_hidden, completedCount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
+                }
+            }
+            }
+
+            // Connection status bar at bottom
+            connectionStatus?.let { status ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
+                    Text(
+                        text = buildString {
+                            append(status)
+                            if (connectedHost != null) append(" ($connectedHost")
+                            if (connectedIpVersion != null) append(", $connectedIpVersion)")
+                            else if (connectedHost != null) append(")")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally)
+                    )
                 }
             }
 
@@ -508,7 +553,7 @@ private fun AddRow(
             OutlinedButton(
                 onClick = { showMore = !showMore },
             ) {
-                Text(stringResource(R.string.more))
+                Text(stringResource(if (isEdit) R.string.edit_item else R.string.more))
             }
         }
 
@@ -613,6 +658,8 @@ private val COLORS = listOf(
 )
 
 private const val MAX_NOTES_CHARS = 30_000
+private const val EDIT_ITEM_BOTTOM_PADDING_Dp = 0f
+private const val DROPDOWN_EMPTY_ITEM = "❌"
 
 private val URL_PATTERN = Pattern.compile(
     """(https?://[^\s]+)""",
@@ -630,7 +677,7 @@ private fun buildClickableText(text: String, context: Context): AnnotatedString 
         var lastEnd = 0
         val urlMatcher = URL_PATTERN.matcher(text)
         val emailMatcher = EMAIL_PATTERN.matcher(text)
-        
+
         // Collect all matches
         val matches = mutableListOf<MatchInfo>()
         while (urlMatcher.find()) {
@@ -640,7 +687,7 @@ private fun buildClickableText(text: String, context: Context): AnnotatedString 
             matches.add(MatchInfo(emailMatcher.start(), emailMatcher.end(), emailMatcher.group(), "EMAIL"))
         }
         matches.sortBy { it.start }
-        
+
         for (match in matches) {
             if (match.start > lastEnd) {
                 append(text.substring(lastEnd, match.start))
@@ -719,98 +766,64 @@ private fun AddCategoryDropdown(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TodoRow(todo: Todo, settings: Settings, categories: List<TodoCategory>, onToggle: (Todo) -> Unit, onEdit: (Todo, String, String, String, Int) -> Unit, onDelete: (String) -> Unit, isPendingDeletion: Boolean, startInEdit: Boolean = false, onEditStarted: () -> Unit = {}) {
-    var showEdit by remember { mutableStateOf(false) }
+private fun TodoRow(todo: Todo, settings: Settings, categories: List<TodoCategory>, onToggle: (Todo) -> Unit, onEdit: (Todo, String, String, String, Int) -> Unit, onDelete: (String) -> Unit, isPendingDeletion: Boolean, onEditNavigate: (String) -> Unit, startInEdit: Boolean = false) {
+    val context = LocalContext.current
     LaunchedEffect(startInEdit) {
         if (startInEdit) {
-            showEdit = true
-            onEditStarted()
+            onEditNavigate(todo.id)
         }
     }
-    val context = LocalContext.current
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart) { onDelete(todo.id); false } else true
-        }
-    )
-    if (showEdit) {
-        AddRow(
-            settings = settings,
-            categories = categories,
-            onAdd = { _, _, _, _ -> Unit },
-            onCancel = { showEdit = false },
-            editing = todo,
-            onEdit = { t, text, notes, emoji, color -> onEdit(t, text, notes, emoji, color); showEdit = false }
-        )
-    } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(todo.text) {
-                        var dragged = 0f
-                        detectDragGestures(
-                            onDragStart = { dragged = 0f },
-                            onDrag = { change, dragAmount ->
-                                dragged += dragAmount.x
-                                change.consume()
-                            },
-                            onDragEnd = {
-                                if (kotlin.math.abs(dragged) > 40f) {
-                                    onToggle(todo)
-                                }
-                            }
-                        )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(todo.text) {
+                detectTapGestures(
+                    onLongPress = { onEditNavigate(todo.id) },
+                    onTap = { onToggle(todo) },
+                    onDoubleTap = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("", todo.text))
                     }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pointerInput(todo.text) {
-                            detectTapGestures(
-                                onLongPress = { showEdit = true },
-                                onDoubleTap = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("", todo.text))
-                                }
-                            )
-                        },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(checked = todo.done, onCheckedChange = { onToggle(todo) })
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (todo.emoji.isNotBlank()) {
-                            Text(
-                                text = todo.emoji,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.padding(end = 4.dp).graphicsLayer { alpha = if (isPendingDeletion) 0.5f else 1f }
-                            )
-                        }
-                        val clickableText = buildClickableText(todo.text, context)
-                        val textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = if (isPendingDeletion) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                            else if (todo.color != 0) Color(todo.color)
-                            else if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                            textDecoration = if (todo.done) TextDecoration.LineThrough else null
-                        )
-                        ClickableText(
-                            text = clickableText,
-                            style = textStyle,
-                            modifier = if (isPendingDeletion) Modifier.graphicsLayer { alpha = 0.5f } else Modifier
-                        ) { _ -> }
-                        if (todo.notes.isNotBlank()) {
-                            Icon(
-                                Icons.Default.Notes,
-                                contentDescription = stringResource(R.string.notes),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(start = 4.dp)
-                                    .size(18.dp)
-                                    .graphicsLayer { alpha = if (isPendingDeletion) 0.5f else 1f }
-                            )
-                        }
-                    }
+                )
+            }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(checked = todo.done, onCheckedChange = { onToggle(todo) })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (todo.emoji.isNotBlank()) {
+                    Text(
+                        text = todo.emoji,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(end = 4.dp).graphicsLayer { alpha = if (isPendingDeletion) 0.5f else 1f }
+                    )
+                }
+                val textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = if (isPendingDeletion) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    else if (todo.color != 0) Color(todo.color)
+                    else if (todo.done) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (todo.done) TextDecoration.LineThrough else null
+                )
+                Text(
+                    text = todo.text,
+                    style = textStyle,
+                    modifier = if (isPendingDeletion) Modifier.graphicsLayer { alpha = 0.5f } else Modifier
+                )
+                if (todo.notes.isNotBlank()) {
+                    Icon(
+                        Icons.Default.Notes,
+                        contentDescription = stringResource(R.string.notes),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(start = 4.dp)
+                            .size(18.dp)
+                            .graphicsLayer { alpha = if (isPendingDeletion) 0.5f else 1f }
+                    )
                 }
             }
+        }
     }
 }
 
@@ -838,6 +851,248 @@ private fun ConnectionDot(connected: Boolean, error: String?) {
             },
             title = { Text(stringResource(R.string.connection_error)) },
             text = { Text(error) }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditTodoScreen(
+    todo: Todo?,
+    onSave: (Todo) -> Unit,
+    onCancel: () -> Unit
+) {
+    val editing = todo ?: return
+    val context = LocalContext.current
+    var text by remember(editing.id) { mutableStateOf(editing.text) }
+    var notes by remember(editing.id) { mutableStateOf(editing.notes) }
+    var emoji by remember(editing.id) { mutableStateOf(editing.emoji) }
+    var color by remember(editing.id) { mutableStateOf(editing.color) }
+    var emojiExpanded by remember { mutableStateOf(false) }
+    var colorExpanded by remember { mutableStateOf(false) }
+    var showUnsavedDialog by remember { mutableStateOf(false) }
+
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+        keyboard?.show()
+    }
+
+    val hasUnsavedChanges = text != editing.text || notes != editing.notes || emoji != editing.emoji || color != editing.color
+
+    BackHandler {
+        if (hasUnsavedChanges) {
+            showUnsavedDialog = true
+        } else {
+            onCancel()
+        }
+    }
+
+    fun save() {
+        val trimmed = text.trim()
+        if (trimmed.isNotBlank()) {
+            onSave(editing.copy(text = trimmed, notes = notes, emoji = emoji, color = color))
+        }
+    }
+
+    fun requestCancel() {
+        if (hasUnsavedChanges) {
+            showUnsavedDialog = true
+        } else {
+            onCancel()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.edit_item)) },
+                navigationIcon = {
+                    IconButton(onClick = { requestCancel() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    OutlinedButton(onClick = { save() }) {
+                        Text(stringResource(R.string.save))
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            Modifier
+                .padding(padding)
+                .imePadding()          // shrink the layout when the keyboard is shown
+                .fillMaxHeight()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 3.dp)
+            ) {
+                TextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.weight(1f).focusRequester(focusRequester).padding(end = 8.dp),
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() })
+                )
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .padding(16.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable { emojiExpanded = !emojiExpanded }
+                    ) {
+                        Text(text = emoji.takeIf { it.isNotBlank() } ?: "📝", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    DropdownMenu(
+                        expanded = emojiExpanded,
+                        onDismissRequest = { emojiExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(DROPDOWN_EMPTY_ITEM) },
+                            onClick = { emoji = ""; emojiExpanded = false }
+                        )
+                        EMOJIS.forEach { e ->
+                            DropdownMenuItem(
+                                text = { Text(e) },
+                                onClick = { emoji = e; emojiExpanded = false }
+                            )
+                        }
+                    }
+                }
+
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .padding(16.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable { colorExpanded = !colorExpanded }
+                    ) {
+                        Box(
+                            modifier = Modifier.size(24.dp).background(if (color == 0) Color.Transparent else Color(color), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (color != 0) Text("✓", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = colorExpanded,
+                        onDismissRequest = { colorExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(DROPDOWN_EMPTY_ITEM) },
+                            onClick = { color = 0; colorExpanded = false }
+                        )
+                        COLORS.forEach { c ->
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.size(24.dp).background(if (c == 0) Color.Transparent else Color(c), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (c != 0) Text("✓", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                                        }
+                                    }
+                                },
+                                onClick = { color = c; colorExpanded = false }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(3.dp))
+
+            Text(stringResource(R.string.notes), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 3.dp))
+
+            // 1.notes_box
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                val density = LocalDensity.current
+                val scrollState = rememberScrollState()
+                val viewportPx = with(density) { maxHeight.toPx() }
+
+                // Scrollbar geometry: thumb size = viewport / total content height
+                val scrollRange = scrollState.maxValue.toFloat()
+                val contentPx = (viewportPx + scrollRange).coerceAtLeast(1f)
+                val minThumbPx = with(density) { 24.dp.toPx() }
+                val thumbHeightPx = (viewportPx * viewportPx / contentPx)
+                    .coerceAtLeast(minThumbPx)
+                    .coerceAtMost(viewportPx)
+                val thumbOffsetPx = if (scrollRange > 0f)
+                    scrollState.value / scrollRange * (viewportPx - thumbHeightPx)
+                else 0f
+
+                TextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = maxHeight)      // tap area fills the whole box
+                        .verticalScroll(scrollState),
+                    minLines = 4,
+                    // no maxLines: the outer verticalScroll handles long text
+                )
+
+                // Scrollbar track (always visible)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .fillMaxHeight()
+                        .width(6.dp)
+                        .padding(vertical = 2.dp, horizontal = 1.dp)
+                        .background(
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f),
+                            RoundedCornerShape(3.dp)
+                        )
+                )
+                // Scrollbar thumb (always visible, full height when nothing to scroll)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset { IntOffset(0, thumbOffsetPx.toInt()) }
+                        .height(with(density) { thumbHeightPx.toDp() })
+                        .width(6.dp)
+                        .padding(vertical = 2.dp, horizontal = 1.dp)
+                        .background(
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            RoundedCornerShape(3.dp)
+                        )
+                )
+            }
+
+            Spacer(Modifier.height(0.dp))
+        }
+    }
+
+    if (showUnsavedDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnsavedDialog = false },
+            title = { Text(stringResource(R.string.unsaved_changes)) },
+            text = { Text(stringResource(R.string.unsaved_changes_message)) },
+            confirmButton = {
+                FilledTonalButton(onClick = { showUnsavedDialog = false; onCancel() }) {
+                    Text(stringResource(R.string.discard))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showUnsavedDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
         )
     }
 }

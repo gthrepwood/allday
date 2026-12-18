@@ -15,6 +15,7 @@ import com.gthrepwood.allday.data.SettingsRepository
 import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.Todo
 import com.gthrepwood.allday.data.TodoCategory
+import com.gthrepwood.allday.data.TodoItem
 import com.gthrepwood.allday.data.TodoRepository
 import com.gthrepwood.allday.ws.ApiEvent
 import com.gthrepwood.allday.ws.WebSocketClient
@@ -25,12 +26,14 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.delay
 import java.util.UUID
 
 data class TodoUiState(
@@ -65,7 +68,7 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     private val api = ApiCollectionClient()
 
     val auth = AuthManager(settingsRepo, ws, api, app, viewModelScope)
-    val sync = SyncManager(repo, auth, api, ws, app, viewModelScope)
+    val sync = SyncManager(repo, auth, api, app, viewModelScope)
 
     /** Single source of truth for the UI. `visible` is precomputed so the list never filters during recomposition. */
     val state: StateFlow<TodoUiState> =
@@ -94,6 +97,36 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     val serverVersion: StateFlow<String?> = auth.serverVersion
     val webUrl: StateFlow<String?> = auth.webUrl
     val wsErrorFlow: StateFlow<String?> = auth.wsError
+
+    /** Retry counter for WebSocket reconnection attempts. */
+    private val _retryCount = MutableStateFlow(0)
+    val retryCount: StateFlow<Int> = _retryCount
+
+    /** Connection status message shown at the bottom of the screen. */
+    private val _connectionStatus = MutableStateFlow<String?>(null)
+    val connectionStatus: StateFlow<String?> = _connectionStatus
+
+    /** Time (ms) when the current connection attempt started, or null if none. */
+    private val _connectionStartTime = MutableStateFlow<Long?>(null)
+    val connectionStartTime: StateFlow<Long?> = _connectionStartTime
+
+    /** Hostname of the currently connected server. */
+    private val _connectedHost = MutableStateFlow<String?>(null)
+    val connectedHost: StateFlow<String?> = _connectedHost
+
+    /** IP version of the current WebSocket connection. */
+    private val _connectedIpVersion = MutableStateFlow<String?>(null)
+    val connectedIpVersion: StateFlow<String?> = _connectedIpVersion
+
+    /** WebSocket connect timeout in ms. */
+    private val CONNECT_TIMEOUT_MS = 15_000L
+
+    /** Max number of reconnection attempts before giving up. */
+    private val MAX_RETRIES = 5
+
+    /** Delay between reconnection attempts in ms. */
+    private val RETRY_DELAY_MS = 5_000L
+
     private val _categories = MutableStateFlow<List<TodoCategory>>(emptyList())
     val categories: StateFlow<List<TodoCategory>> = _categories
 
@@ -144,27 +177,148 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
 
         ws.events.onEach { sync.applyEvent(it) }.launchIn(viewModelScope)
 
+        // WebSocket connection status + retry logic
+        ws.error.onEach { error ->
+            if (error != null && _retryCount.value < MAX_RETRIES) {
+                val next = _retryCount.value + 1
+                _retryCount.value = next
+                _connectionStatus.value = "retry $next: $error"
+                Log.w(TAG, "WebSocket error (retry $next): $error")
+                // Auto-clear status after 10 seconds
+                val currentStatus = _connectionStatus.value
+                viewModelScope.launch {
+                    kotlinx.coroutines.delay(20000)
+                    if (_connectionStatus.value == currentStatus) _connectionStatus.value = null
+                }
+                // Auto-retry after 5 seconds
+                viewModelScope.launch {
+                    kotlinx.coroutines.delay(RETRY_DELAY_MS)
+                    val settings = settingsRepo.settings.value
+                    if (settings.wsUrl.isNotBlank() && auth.barrierToken.value.isNotBlank() && !ws.connected.value) {
+                        val url = apiCollectionWsUrl(settings.wsUrl, auth.barrierToken.value)
+                        url?.let { startConnecting(it) }
+                    }
+                }
+            } else if (error != null) {
+                _connectionStatus.value = "connection failed after $MAX_RETRIES retries"
+                Log.w(TAG, "WebSocket connection failed after $MAX_RETRIES retries: $error")
+                viewModelScope.launch {
+                    kotlinx.coroutines.delay(20000)
+                    if (_connectionStatus.value?.startsWith("connection failed") == true) _connectionStatus.value = null
+                }
+            }
+        }.launchIn(viewModelScope)
+
+        // Sync hostname from WebSocket client
+        ws.connectedHost.onEach { host ->
+            _connectedHost.value = host
+        }.launchIn(viewModelScope)
+
+        ws.connected.onEach { connected ->
+            if (connected) {
+                _retryCount.value = 0
+                _connectionStartTime.value = null
+                val host = _connectedHost.value
+                val ip = ws.connectedIpVersion.value
+                _connectionStatus.value = if (host != null) "Connected! ($host, $ip)" else "connected ($ip)"
+                // Clear status after 20 seconds
+                viewModelScope.launch {
+                    kotlinx.coroutines.delay(20000)
+                    if (_connectionStatus.value?.startsWith("Connected!") == true || _connectionStatus.value?.startsWith("connected (") == true) _connectionStatus.value = null
+                }
+            } else if (_connectionStatus.value == null) {
+                _connectionStartTime.value = System.currentTimeMillis()
+                val ip = ws.connectedIpVersion.value
+                _connectionStatus.value = if (ip != null) "connecting... 0.0s / ${CONNECT_TIMEOUT_MS / 1000}s ($ip)" else "connecting... 0.0s / ${CONNECT_TIMEOUT_MS / 1000}s"
+                // Update elapsed time every 500ms while connecting
+                viewModelScope.launch {
+                    while (_connectionStatus.value?.startsWith("connecting...") == true && !ws.connected.value) {
+                        kotlinx.coroutines.delay(500)
+                        val start = _connectionStartTime.value ?: return@launch
+                        val elapsed = (System.currentTimeMillis() - start) / 1000.0
+                        val ip = ws.connectedIpVersion.value
+                        if (_connectionStatus.value?.startsWith("connecting...") == true) {
+                            _connectionStatus.value = if (ip != null) "connecting... ${"%.1f".format(elapsed)}s / ${CONNECT_TIMEOUT_MS / 1000}s ($ip)" else "connecting... ${"%.1f".format(elapsed)}s / ${CONNECT_TIMEOUT_MS / 1000}s"
+                        }
+                    }
+                }
+                // Clear "connecting..." after timeout
+                viewModelScope.launch {
+                    kotlinx.coroutines.delay(CONNECT_TIMEOUT_MS)
+                    if (_connectionStatus.value?.startsWith("connecting...") == true) {
+                        _connectionStatus.value = "connecting timed out (${CONNECT_TIMEOUT_MS / 1000}s)"
+                        viewModelScope.launch {
+                            kotlinx.coroutines.delay(20000)
+                            if (_connectionStatus.value?.startsWith("connecting timed out") == true) _connectionStatus.value = null
+                        }
+                    }
+                }
+            }
+        }.launchIn(viewModelScope)
+
+        // Track IP version used for the connection
+        ws.connectedIpVersion.onEach { ipVersion ->
+            if (ipVersion != null) {
+                Log.d(TAG, "Connection using $ipVersion")
+            }
+        }.launchIn(viewModelScope)
+
         // Reconnect WebSocket when app returns to foreground if connection was lost
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 if (!ws.connected.value) {
                     val settings = settingsRepo.settings.value
                     if (settings.wsUrl.isNotBlank() && auth.barrierToken.value.isNotBlank()) {
-                        apiCollectionWsUrl(settings.wsUrl, auth.barrierToken.value)?.let { ws.connect(it) }
+                        val url = apiCollectionWsUrl(settings.wsUrl, auth.barrierToken.value)
+                        url?.let { startConnecting(it) }
                     }
                 }
             }
         })
+
+        // Auto-connect when authorization becomes available (e.g., after auto-login on startup)
+        auth.isAuthorized.onEach { authorized ->
+            if (authorized && !ws.connected.value) {
+                val settings = settingsRepo.settings.value
+                if (settings.wsUrl.isNotBlank() && auth.barrierToken.value.isNotBlank()) {
+                    val url = apiCollectionWsUrl(settings.wsUrl, auth.barrierToken.value)
+                    url?.let { startConnecting(it) }
+                }
+            }
+        }.launchIn(viewModelScope)
+
+        // Check immediately on startup in case already authorized
+        viewModelScope.launch {
+            if (auth.isAuthorized.value && !ws.connected.value) {
+                val settings = settingsRepo.settings.value
+                if (settings.wsUrl.isNotBlank() && auth.barrierToken.value.isNotBlank()) {
+                    val url = apiCollectionWsUrl(settings.wsUrl, auth.barrierToken.value)
+                    url?.let { startConnecting(it) }
+                }
+            }
+        }
     }
 
     /** Reloads the full todo list from the server (pull-to-refresh). */
-    fun refresh() = sync.refresh()
+    fun refresh() {
+        val settings = settingsRepo.settings.value
+        if (settings.wsUrl.isNotBlank() && auth.barrierToken.value.isNotBlank()) {
+            val url = apiCollectionWsUrl(settings.wsUrl, auth.barrierToken.value)
+            url?.let { startConnecting(it) }
+        }
+        sync.refresh()
+    }
 
     fun add(text: String, notes: String = "", emoji: String = "", color: Int = 0) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val todo = Todo(UUID.randomUUID().toString(), "todo", auth.datastore(), trimmed, false, System.currentTimeMillis(), notes, emoji, color)
         viewModelScope.launch {
+            val existing = repo.findMatchingCompleted(trimmed, notes, emoji, color)
+            if (existing != null) {
+                toggle(existing)
+                return@launch
+            }
+            val todo = Todo(UUID.randomUUID().toString(), "todo", auth.datastore(), trimmed, false, System.currentTimeMillis(), notes, emoji, color)
             Log.d(TAG, "Adding todo: $todo")
             val target = auth.apiTarget()
             if (target != null) {
@@ -251,7 +405,42 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         LocaleMode.EN -> "en"
         LocaleMode.HU -> "hu"
         LocaleMode.ZH -> "zh"
+        LocaleMode.FR -> "fr"
+        LocaleMode.DE -> "de"
         LocaleMode.DEVICE_DEFAULT -> app.resources.configuration.locales.get(0).language
+    }
+
+    /** Starts a WebSocket connection attempt, resetting the connection timer and status. */
+    private fun startConnecting(url: String) {
+        _connectedHost.value = hostFromUrl(url)
+        _connectionStartTime.value = System.currentTimeMillis()
+        val ip = wsPreferredIpVersion(hostFromUrl(url))
+        _connectionStatus.value = if (ip != null) "connecting... 0.0s / ${CONNECT_TIMEOUT_MS / 1000}s ($ip)" else "connecting... 0.0s / ${CONNECT_TIMEOUT_MS / 1000}s"
+        ws.connect(url)
+    }
+
+    /** Determines preferred IP version for a host. */
+    private fun wsPreferredIpVersion(host: String?): String? {
+        return host?.let { h ->
+            try {
+                java.net.InetAddress.getAllByName(h).firstOrNull()?.let { addr ->
+                    if (addr.address.size == 4) "IPv4" else "IPv6"
+                }
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    /** Extracts hostname from a ws(s):// URL. */
+    private fun hostFromUrl(url: String): String? {
+        return try {
+            val withoutScheme = url.replace(Regex("^ws[s]?://"), "")
+            val hostPort = withoutScheme.substringBefore("/")
+            hostPort.substringBefore(":")
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private companion object {

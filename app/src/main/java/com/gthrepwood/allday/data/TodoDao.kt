@@ -14,6 +14,9 @@ interface TodoDao {
     @Query("SELECT * FROM todos ORDER BY created ASC")
     suspend fun getAll(): List<Todo>
 
+    @Query("SELECT * FROM todos WHERE done = 1 AND lower(text) = lower(:text) AND notes = :notes AND emoji = :emoji AND color = :color LIMIT 1")
+    suspend fun findMatchingCompleted(text: String, notes: String, emoji: String, color: Int): Todo?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(todo: Todo)
 

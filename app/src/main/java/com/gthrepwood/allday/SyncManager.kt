@@ -26,7 +26,6 @@ class SyncManager(
     private val repo: TodoRepository,
     private val auth: AuthManager,
     private val api: ApiCollectionClient,
-    private val ws: WebSocketClient,
     private val app: Application,
     private val scope: CoroutineScope
 ) {
@@ -52,9 +51,6 @@ class SyncManager(
         refreshing.value = true
         try {
             val settings = auth.settings.value
-            if (!ws.connected.value) {
-                apiCollectionWsUrl(settings.wsUrl, auth.barrierToken.value)?.let { ws.connect(it) }
-            }
             val (base, token) = auth.apiTarget() ?: run {
                 _notAuthorized.tryEmit(Unit)
                 return@launch
@@ -178,6 +174,8 @@ class SyncManager(
         com.gthrepwood.allday.data.LocaleMode.EN -> "en"
         com.gthrepwood.allday.data.LocaleMode.HU -> "hu"
         com.gthrepwood.allday.data.LocaleMode.ZH -> "zh"
+        com.gthrepwood.allday.data.LocaleMode.FR -> "fr"
+        com.gthrepwood.allday.data.LocaleMode.DE -> "de"
         com.gthrepwood.allday.data.LocaleMode.DEVICE_DEFAULT -> app.resources.configuration.locales.get(0).language
     }
 
