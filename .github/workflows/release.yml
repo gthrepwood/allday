@@ -1,0 +1,67 @@
+name: Build and publish Android release
+
+on:
+  push:
+    tags:
+      - 'android-*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "::error::Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD as repository Actions secrets."
+            exit 1
+          fi
+          mkdir -p secrets
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > secrets/release.jks
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          def escape(value):
+              return ''.join('\\\\' if char == '\\\\' else '\\n' if char == '\n' else '\\r' if char == '\r' else '\\t' if char == '\t' else '\\' + char if char in ' =:#!' else char for char in value)
+
+          properties = {
+              'storeFile': 'secrets/release.jks',
+              'storePassword': os.environ['ANDROID_KEYSTORE_PASSWORD'],
+              'keyAlias': os.environ['ANDROID_KEY_ALIAS'],
+              'keyPassword': os.environ['ANDROID_KEY_PASSWORD'],
+          }
+          Path('keystore.properties').write_text(''.join(f'{key}={escape(value)}\\n' for key, value in properties.items()))
+          PY
+
+      - name: Build signed release APK
+        run: ./gradlew :app:assembleRelease --no-daemon --console=plain
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: app/build/outputs/apk/release/allday-release-*.apk
