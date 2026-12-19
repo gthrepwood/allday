@@ -133,7 +133,8 @@ fun TodoListScreen(
     onEditConsumed: () -> Unit = {},
     onUpdateSettings: ((Settings) -> Settings) -> Unit = {},
     onEditNavigate: (String) -> Unit = {},
-    onShare: () -> Unit = {}
+    onShare: () -> Unit = {},
+    onSearch: () -> Unit = {}
 ) {
     var showInput by remember { mutableStateOf(false) }
     var showAddMultiple by remember { mutableStateOf(false) }
@@ -279,11 +280,18 @@ fun TodoListScreen(
                         }
                         DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                             DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_search)) },
+                                leadingIcon = { Text("🔍") },
+                                onClick = { showMoreMenu = false; onSearch() }
+                            )
+                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.add_multiple)) },
+                                leadingIcon = { Text("📝") },
                                 onClick = { showMoreMenu = false; showAddMultiple = true }
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.rename_list)) },
+                                leadingIcon = { Text("✏️") },
                                 // Only the owner can rename a list (shared lists look like "owner/name").
                                 enabled = isAuthorized && settings.list.isNotEmpty() && !settings.list.contains("/"),
                                 onClick = {
@@ -294,10 +302,12 @@ fun TodoListScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_sort_by)) },
+                                leadingIcon = { Text("↕️") },
                                 onClick = { showMoreMenu = false; showSortDialog = true }
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_send_copy)) },
+                                leadingIcon = { Text("📤") },
                                 onClick = { showMoreMenu = false; onShare() }
                             )
                         }
