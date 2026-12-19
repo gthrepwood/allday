@@ -85,4 +85,7 @@
     <string name="google_sign_in_result">Google 登录结果</string>
     <string name="google_sign_in_steps">Google 登录步骤</string>
     <string name="notes_copied">备注已复制到剪贴板</string>
+    <string name="menu_more">更多选项</string>
+    <string name="menu_sort_by">排序方式</string>
+    <string name="menu_send_copy">发送副本</string>
 </resources>

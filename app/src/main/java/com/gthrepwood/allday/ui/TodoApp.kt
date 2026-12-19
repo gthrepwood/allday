@@ -149,7 +149,8 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                         editTodoId = editTodoId,
                         onEditConsumed = { editTodoId = null },
                         onUpdateSettings = { viewModel.updateSettings(it) },
-                        onEditNavigate = { todoId -> navController.navigate("edit/$todoId") }
+                        onEditNavigate = { todoId -> navController.navigate("edit/$todoId") },
+                        onShare = { shareList(viewModel.exportJson(), context, settings.list) }
                     )
                 }
                 composable("edit/{todoId}") { backStackEntry ->

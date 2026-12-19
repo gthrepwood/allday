@@ -129,4 +129,7 @@
     <string name="remove_completed_message">Supprimer toutes les %1$d tâches terminées ?</string>
     <string name="remove_completed_yes">Supprimer</string>
     <string name="notes_copied">Notes copiées dans le presse-papiers</string>
+    <string name="menu_more">Plus d\'options</string>
+    <string name="menu_sort_by">Trier par</string>
+    <string name="menu_send_copy">Envoyer une copie</string>
 </resources>

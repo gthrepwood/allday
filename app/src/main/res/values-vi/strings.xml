@@ -133,4 +133,7 @@
     <string name="remove_completed_message">Xóa tất cả %1$d công việc đã hoàn thành?</string>
     <string name="remove_completed_yes">Xóa</string>
     <string name="notes_copied">Đã sao chép ghi chú vào bộ nhớ tạm</string>
+    <string name="menu_more">Tùy chọn khác</string>
+    <string name="menu_sort_by">Sắp xếp theo</string>
+    <string name="menu_send_copy">Gửi bản sao</string>
 </resources>

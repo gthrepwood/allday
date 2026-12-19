@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -106,6 +107,7 @@ import com.gthrepwood.allday.TodoUiState
 import com.gthrepwood.allday.TodoViewModel
 import com.gthrepwood.allday.data.Json
 import com.gthrepwood.allday.data.Settings
+import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.Todo
 import com.gthrepwood.allday.data.TodoCategory
 import kotlinx.coroutines.launch
@@ -130,10 +132,15 @@ fun TodoListScreen(
     editTodoId: String? = null,
     onEditConsumed: () -> Unit = {},
     onUpdateSettings: ((Settings) -> Settings) -> Unit = {},
-    onEditNavigate: (String) -> Unit = {}
+    onEditNavigate: (String) -> Unit = {},
+    onShare: () -> Unit = {}
 ) {
     var showInput by remember { mutableStateOf(false) }
     var showAddMultiple by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var renameText by remember { mutableStateOf("") }
+    var showSortDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val isAuthorized by viewModel.isAuthorized.collectAsStateWithLifecycle()
@@ -159,6 +166,80 @@ fun TodoListScreen(
             lists = fetched
         }
         viewModel.refresh()
+    }
+
+    if (showRenameDialog) {
+        val newName = renameText.trim()
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text(stringResource(R.string.rename_list)) },
+            text = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.current_name) + ": " + settings.list,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.new_name)) }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.renameList(settings.list, newName)
+                        showRenameDialog = false
+                    },
+                    enabled = newName.isNotBlank() && newName != settings.list
+                ) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+
+    if (showSortDialog) {
+        AlertDialog(
+            onDismissRequest = { showSortDialog = false },
+            title = { Text(stringResource(R.string.menu_sort_by)) },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    listOf(
+                        SortOrder.NAME to R.string.sort_name,
+                        SortOrder.ADDED_AT to R.string.sort_added_at
+                    ).forEach { (order, label) ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onUpdateSettings { it.copy(sortOrder = order) }
+                                    showSortDialog = false
+                                },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = settings.sortOrder == order,
+                                onClick = {
+                                    onUpdateSettings { it.copy(sortOrder = order) }
+                                    showSortDialog = false
+                                }
+                            )
+                            Text(stringResource(label))
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showSortDialog = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
     }
 
     Scaffold(
@@ -192,8 +273,34 @@ fun TodoListScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showAddMultiple = true }) {
-                        Icon(Icons.Default.Notes, stringResource(R.string.add_multiple))
+                    Box {
+                        IconButton(onClick = { showMoreMenu = true }) {
+                            Icon(Icons.Default.MoreVert, stringResource(R.string.menu_more))
+                        }
+                        DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.add_multiple)) },
+                                onClick = { showMoreMenu = false; showAddMultiple = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.rename_list)) },
+                                // Only the owner can rename a list (shared lists look like "owner/name").
+                                enabled = isAuthorized && settings.list.isNotEmpty() && !settings.list.contains("/"),
+                                onClick = {
+                                    showMoreMenu = false
+                                    renameText = settings.list
+                                    showRenameDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_sort_by)) },
+                                onClick = { showMoreMenu = false; showSortDialog = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_send_copy)) },
+                                onClick = { showMoreMenu = false; onShare() }
+                            )
+                        }
                     }
                     ConnectionDot(state.connected, state.wsError)
                 }

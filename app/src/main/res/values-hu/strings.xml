@@ -81,4 +81,7 @@
     <string name="google_sign_in_steps">Google Bejelentkezés Lépései</string>
     <string name="ok">OK</string>
     <string name="notes_copied">Jegyzetek a vágólapra másolva</string>
+    <string name="menu_more">További lehetőségek</string>
+    <string name="menu_sort_by">Rendezés szerint</string>
+    <string name="menu_send_copy">Másolat küldése</string>
 </resources>

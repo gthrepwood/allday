@@ -129,4 +129,7 @@
     <string name="remove_completed_message">Alle %1$d erledigten Aufgaben löschen?</string>
     <string name="remove_completed_yes">Löschen</string>
     <string name="notes_copied">Notizen in die Zwischenablage kopiert</string>
+    <string name="menu_more">Weitere Optionen</string>
+    <string name="menu_sort_by">Sortieren nach</string>
+    <string name="menu_send_copy">Kopie senden</string>
 </resources>
