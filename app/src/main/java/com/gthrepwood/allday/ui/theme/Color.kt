@@ -36,7 +36,7 @@ fun ColorTheme.darkColor(): Color = palette().darkPrimary
 fun ColorTheme.palette(): ColorPalette = when (this) {
     ColorTheme.BLACK -> ColorPalette(
             lightPrimary = Color(0xFF1F1F1F), lightSecondary = Color(0xFF3A3A3A), lightTertiary = Color(0xFF525252),
-            darkPrimary = Color(0xFF000000), darkSecondary = Color(0xFF1A1A1A), darkTertiary = Color(0xFF333333)
+            darkPrimary = Color(0xFFFFFFFF), darkSecondary = Color(0xFFD6D6D6), darkTertiary = Color(0xFFB8B8B8)
         )
     ColorTheme.PURPLE -> ColorPalette(
             lightPrimary = Purple40, lightSecondary = PurpleGrey40, lightTertiary = Pink40,
