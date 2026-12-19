@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
@@ -43,6 +44,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notes
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -281,17 +284,17 @@ fun TodoListScreen(
                         DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_search)) },
-                                leadingIcon = { Text("🔍") },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 onClick = { showMoreMenu = false; onSearch() }
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.add_multiple)) },
-                                leadingIcon = { Text("📝") },
+                                leadingIcon = { Icon(Icons.Default.Notes, contentDescription = null) },
                                 onClick = { showMoreMenu = false; showAddMultiple = true }
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.rename_list)) },
-                                leadingIcon = { Text("✏️") },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                                 // Only the owner can rename a list (shared lists look like "owner/name").
                                 enabled = isAuthorized && settings.list.isNotEmpty() && !settings.list.contains("/"),
                                 onClick = {
@@ -302,12 +305,12 @@ fun TodoListScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_sort_by)) },
-                                leadingIcon = { Text("↕️") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null) },
                                 onClick = { showMoreMenu = false; showSortDialog = true }
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_send_copy)) },
-                                leadingIcon = { Text("📤") },
+                                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                                 onClick = { showMoreMenu = false; onShare() }
                             )
                         }
