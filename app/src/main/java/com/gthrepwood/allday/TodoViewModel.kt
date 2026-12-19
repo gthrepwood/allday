@@ -309,6 +309,8 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         sync.refresh()
     }
 
+    suspend fun todoExists(text: String): Boolean = repo.findByText(text) != null
+
     fun add(text: String, notes: String = "", emoji: String = "", color: Int = 0) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return

@@ -14,6 +14,8 @@ class TodoRepository(context: Context) {
     /** Finds a completed item matching all content attributes, or null. */
     suspend fun findMatchingCompleted(text: String, notes: String, emoji: String, color: Int): Todo? =
         dao.findMatchingCompleted(text, notes, emoji, color)
+    /** Finds any existing todo by text (case-insensitive), or null. */
+    suspend fun findByText(text: String): Todo? = dao.findByText(text)
     suspend fun delete(id: String) = dao.delete(id)
     suspend fun deleteCompleted() = dao.deleteCompleted()
     suspend fun replaceAll(todos: List<Todo>) {

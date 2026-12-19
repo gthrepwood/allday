@@ -339,9 +339,15 @@ fun TodoListScreen(
     if (showAddMultiple) {
         AddMultipleDialog(
             onAdd = { lines ->
-                lines.forEach { onAdd(it, "", "", 0) }
-                showAddMultiple = false
-            },
+            scope.launch {
+                for (line in lines) {
+                    if (!viewModel.todoExists(line)) {
+                        onAdd(line, "", "", 0)
+                    }
+                }
+            }
+            showAddMultiple = false
+        },
             onCancel = { showAddMultiple = false }
         )
     }
