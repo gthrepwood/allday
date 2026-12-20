@@ -75,10 +75,15 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
         var showSearch by remember { mutableStateOf(false) }
         var editTodoId by remember { mutableStateOf<String?>(null) }
         var addError by remember { mutableStateOf<String?>(null) }
+        var openAddItem by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
             viewModel.addError.collect { message -> addError = message }
             viewModel.notAuthorized.onEach { showNotAuth = true }.launchIn(this)
+        }
+
+        LaunchedEffect(mainActivity) {
+            mainActivity.addItemRequests.collect { openAddItem = true }
         }
 
         val settingsExportLauncher = rememberLauncherForActivityResult(
@@ -151,7 +156,9 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
                         onUpdateSettings = { viewModel.updateSettings(it) },
                         onEditNavigate = { todoId -> navController.navigate("edit/$todoId") },
                         onShare = { shareList(viewModel.exportJson(), context, settings.list) },
-                        onSearch = { showSearch = true }
+                        onSearch = { showSearch = true },
+                        openAddItem = openAddItem,
+                        onAddItemRequestConsumed = { openAddItem = false }
                     )
                 }
                 composable("edit/{todoId}") { backStackEntry ->

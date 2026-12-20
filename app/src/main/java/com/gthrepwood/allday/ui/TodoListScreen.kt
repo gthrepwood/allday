@@ -137,7 +137,9 @@ fun TodoListScreen(
     onUpdateSettings: ((Settings) -> Settings) -> Unit = {},
     onEditNavigate: (String) -> Unit = {},
     onShare: () -> Unit = {},
-    onSearch: () -> Unit = {}
+    onSearch: () -> Unit = {},
+    openAddItem: Boolean = false,
+    onAddItemRequestConsumed: () -> Unit = {}
 ) {
     var showInput by remember { mutableStateOf(false) }
     var showAddMultiple by remember { mutableStateOf(false) }
@@ -151,6 +153,13 @@ fun TodoListScreen(
     val connectionStatus by viewModel.connectionStatus.collectAsStateWithLifecycle()
     val connectedHost by viewModel.connectedHost.collectAsStateWithLifecycle()
     val connectedIpVersion by viewModel.connectedIpVersion.collectAsStateWithLifecycle()
+
+    LaunchedEffect(openAddItem) {
+        if (openAddItem) {
+            showInput = true
+            onAddItemRequestConsumed()
+        }
+    }
 
     // List selection state (main screen)
     var lists by remember { mutableStateOf<List<String>>(emptyList()) }

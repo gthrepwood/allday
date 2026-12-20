@@ -16,12 +16,17 @@ class MainActivity : ComponentActivity() {
     private companion object {
         private const val PREFS = "settings"
         private const val KEY_LOCALE = "locale"
+        const val ACTION_ADD_ITEM = "com.gthrepwood.allday.action.ADD_ITEM"
     }
 
     private val sharedTextFlow = MutableSharedFlow<String>(extraBufferCapacity = 10)
+    private val addItemRequestFlow = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
 
     /** Flow of texts shared into this app from other applications. */
     val sharedTexts: SharedFlow<String> = sharedTextFlow
+
+    /** Emits when the launcher shortcut requests the add-item editor. */
+    val addItemRequests: SharedFlow<Unit> = addItemRequestFlow
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -41,6 +46,10 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent) {
         val action = intent.action
+        if (action == ACTION_ADD_ITEM) {
+            addItemRequestFlow.tryEmit(Unit)
+            return
+        }
         if (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE || action == Intent.ACTION_VIEW) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
                 ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
@@ -79,4 +88,5 @@ class MainActivity : ComponentActivity() {
         config.locale = target
         resources.updateConfiguration(config, resources.displayMetrics)
     }
+
 }
