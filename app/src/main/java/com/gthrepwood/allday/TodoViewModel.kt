@@ -309,6 +309,17 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         sync.refresh()
     }
 
+    /** Switches the active list and reloads its items instead of showing the previous list's cache. */
+    fun switchList(list: String) {
+        val targetList = list.trim()
+        if (targetList.isBlank() || settingsRepo.settings.value.list == targetList) return
+        viewModelScope.launch {
+            repo.replaceAll(emptyList())
+            updateSettings { it.copy(list = targetList) }
+            refresh()
+        }
+    }
+
     suspend fun todoExists(text: String): Boolean = repo.findByText(text) != null
 
     fun add(text: String, notes: String = "", emoji: String = "", color: Int = 0) {

@@ -169,14 +169,14 @@ fun TodoListScreen(
 
     LaunchedEffect(Unit) {
         viewModel.auth.fetchLists()?.let { fetched ->
-            lists = fetched
+            lists = (fetched + settings.list).distinct()
             viewModel.refresh()
         }
     }
 
     LaunchedEffect(settings.list) {
         viewModel.auth.fetchLists()?.let { fetched ->
-            lists = fetched
+            lists = (fetched + settings.list).distinct()
         }
         viewModel.refresh()
     }
@@ -431,8 +431,7 @@ fun TodoListScreen(
                     },
                     confirmButton = {
                         FilledTonalButton(onClick = {
-                            viewModel.updateSettings { it.copy(list = selectListPicked) }
-                            viewModel.refresh()
+                            viewModel.switchList(selectListPicked)
                             showSelectListDialog = false
                         }) {
                             Text(stringResource(R.string.ok))

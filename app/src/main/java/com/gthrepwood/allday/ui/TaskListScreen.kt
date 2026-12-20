@@ -85,11 +85,8 @@ fun TaskListScreen(
 
     LaunchedEffect(Unit) {
         viewModel.auth.fetchLists()?.let { fetched ->
-            lists = fetched
-            if (fetched.isNotEmpty() && !fetched.contains(settings.list)) {
-                selectedList = fetched.first()
-                viewModel.updateSettings { it.copy(list = fetched.first()) }
-            }
+            // A newly added empty list may not exist on the server until its first item is saved.
+            lists = (fetched + settings.list).distinct()
         }
     }
 
@@ -170,7 +167,7 @@ fun TaskListScreen(
                                         onClick = {
                                             selectedList = list
                                             listExpanded = false
-                                            viewModel.updateSettings { it.copy(list = list) }
+                                            viewModel.switchList(list)
                                         }
                                     )
                                 }
@@ -263,9 +260,10 @@ ActionFlowRow(
                 TextButton(
                     onClick = {
                         if (newListName.isNotBlank()) {
-                            selectedList = newListName
-                            viewModel.updateSettings { it.copy(list = newListName) }
-                            lists = lists + newListName
+                            val listName = newListName.trim()
+                            selectedList = listName
+                            lists = (lists + listName).distinct()
+                            viewModel.switchList(listName)
                             newListName = ""
                         }
                         showAddListDialog = false
