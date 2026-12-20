@@ -164,7 +164,7 @@ class SyncManager(
                     }
                 }
             }
-            "delete" -> repo.delete(event.id)
+            "delete" -> repo.delete(event.id.ifBlank { event.key })
         }
     }
 

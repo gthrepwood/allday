@@ -251,8 +251,9 @@ fun SettingsScreen(
                                         colorTheme = colorTheme,
                                         locale = locale,
                                         todoCategory = todoCategory,
-                                        googleIdToken = "",
-                                        googleClientId = settings.googleClientId
+                                        // Saving unrelated settings must not silently log the user out.
+                                        googleIdToken = current.googleIdToken,
+                                        googleClientId = current.googleClientId
                                     )
                                 }
                                 showSavedDialog = true

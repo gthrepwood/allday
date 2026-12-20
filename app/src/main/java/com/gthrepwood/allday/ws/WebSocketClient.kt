@@ -2,6 +2,7 @@ package com.gthrepwood.allday.ws
 
 import android.util.Log
 import java.net.InetAddress
+import java.net.URLEncoder
 import java.net.UnknownHostException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -61,7 +62,8 @@ fun apiCollectionWsUrl(url: String, token: String): String? {
         u.startsWith("https://") -> "wss://" + u.removePrefix("https://")
         else -> return null
     }
-    return "$base/getdatastorews?token=$token"
+    val encodedToken = URLEncoder.encode(token, "UTF-8").replace("+", "%20")
+    return "$base/getdatastorews?token=$encodedToken"
 }
 
 /** Minimal OkHttp WebSocket client for the api_collection change stream. */
