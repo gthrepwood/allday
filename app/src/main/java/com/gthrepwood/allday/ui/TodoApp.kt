@@ -24,8 +24,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.gthrepwood.allday.MainActivity
 import com.gthrepwood.allday.R
+import com.gthrepwood.allday.SharedContent
 import com.gthrepwood.allday.TodoUiState
 import com.gthrepwood.allday.TodoViewModel
+import com.gthrepwood.allday.sharedTextToTodo
 import com.gthrepwood.allday.data.Json
 import com.gthrepwood.allday.data.LocaleMode
 import com.gthrepwood.allday.data.Settings
@@ -47,11 +49,19 @@ fun TodoApp(viewModel: TodoViewModel, mainActivity: MainActivity) {
         val drawerState = rememberDrawerState(DrawerValue.Closed)
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
+        var sharedContentError by remember { mutableStateOf<String?>(null) }
 
         // Add items shared into this app from other applications (e.g. a link shared to this app).
         LaunchedEffect(mainActivity) {
-            mainActivity.sharedTexts.onEach { text ->
-                viewModel.add(text.trim())
+            mainActivity.sharedContent.onEach { content ->
+                when (content) {
+                    is SharedContent.Text -> sharedTextToTodo(content.value)?.let { shared ->
+                        viewModel.add(shared.text, notes = shared.notes)
+                    }
+                    is SharedContent.Unsupported -> {
+                        sharedContentError = context.getString(R.string.shared_content_not_text)
+                    }
+                }
             }.launchIn(this)
         }
         LaunchedEffect(settings.locale) {
@@ -267,6 +277,18 @@ composable("authorize") {
                 },
                 title = { Text(stringResource(R.string.not_authorized_title)) },
                 text = { Text(stringResource(R.string.not_authorized_message)) }
+            )
+        }
+        sharedContentError?.let { message ->
+            AlertDialog(
+                onDismissRequest = { sharedContentError = null },
+                confirmButton = {
+                    FilledTonalButton(onClick = { sharedContentError = null }) {
+                        Text(stringResource(R.string.ok))
+                    }
+                },
+                title = { Text(stringResource(R.string.shared_content_error_title)) },
+                text = { Text(message) }
             )
         }
     }

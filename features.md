@@ -9,6 +9,9 @@ Do not break any of the following features when changing code. Build + unit test
 - **Edit todo**: **Long-press** anywhere on a row opens `EditTodoScreen` (full-screen, route `"edit/{todoId}"`). No swipe-to-edit.
 - **Delete todo**: Not exposed on row directly; use `RemoveCompletedDialog` from tasklist screen or pending deletion flow.
 - **Copy text**: **Double-tap** row text copies todo text to clipboard.
+- **Sort order**: The list can be sorted by name, date added, emoji, or color from the list menu or Settings.
+- **Copy notes**: The Edit screen trims notes before copying; whitespace-only notes show an empty-note message and are not copied.
+- **External sharing**: Short shared text becomes a task. Long shared text is stored in the note field and creates an `item (MM/dd/yyyy)` task title. Non-text shares show an informative error dialog.
 - **Pending deletion**: Deleted items fade to 50% alpha for 4s with an "Undo" snackbar; auto-commits after timeout.
 
 ## Completed items visibility
@@ -60,7 +63,7 @@ Do not break any of the following features when changing code. Build + unit test
 ## Settings page (`SettingsScreen`)
 
 - **Login section**: WS URL, login name, password (hidden when Google ID token present), Google sign-in / logout buttons, error display.
-- **Order section**: Sort chips — Name / Added At.
+- **Order section**: Sort chips — Name / Added At / Emoji / Color.
 - **Appearance section**: Theme dropdown — System / Light / Dark (replaced chip row); Color theme chips (8 colors with emoji + selected border) remain.
 - **Language section**: Inline row `{bold Select language}: {dropdown}`. Dropdown opens anchored to the clicked field. Options: Device Default, English, Hungarian, Chinese, French, German, Vietnamese.
   - **Immediate switch**: Selecting a language calls `activity.applyLocale(locale)` → `recreate()` so the UI switches language instantly (no Save required).

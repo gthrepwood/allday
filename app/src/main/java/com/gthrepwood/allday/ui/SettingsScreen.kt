@@ -735,7 +735,9 @@ private fun SortDropdown(
 ) {
     val orders = listOf(
         SortOrder.NAME to R.string.sort_name,
-        SortOrder.ADDED_AT to R.string.sort_added_at
+        SortOrder.ADDED_AT to R.string.sort_added_at,
+        SortOrder.EMOJI to R.string.sort_emoji,
+        SortOrder.COLOR to R.string.sort_color
     )
     val selectedRes = orders.first { it.first == selected }.second
     DropdownField(stringResource(selectedRes), expanded, onExpandedChange, modifier) {

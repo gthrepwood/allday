@@ -40,6 +40,8 @@
     <string name="sort_order">Sort order</string>
     <string name="sort_name">By name</string>
     <string name="sort_added_at">By date added</string>
+    <string name="sort_emoji">By emoji</string>
+    <string name="sort_color">By color</string>
     <string name="action_add">New task</string>
     <string name="add_multiple">Add multiple</string>
     <string name="add">Add</string>
@@ -53,6 +55,9 @@
     <string name="discard">Discard</string>
     <string name="notes">Notes</string>
     <string name="notes_copied">Notes copied to clipboard</string>
+    <string name="notes_empty">The note is empty. Nothing was copied.</string>
+    <string name="shared_content_not_text">This shared content is not text and cannot be added as a task.</string>
+    <string name="shared_content_error_title">Cannot add shared content</string>
     <string name="emoji">Emoji</string>
     <string name="color">Color</string>
     <string name="empty_list">No tasks yet</string>

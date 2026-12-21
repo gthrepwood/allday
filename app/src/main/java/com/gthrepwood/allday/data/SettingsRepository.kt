@@ -10,7 +10,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 enum class LocaleMode { DEVICE_DEFAULT, EN, HU, ZH, FR, DE, VI }
 
-enum class SortOrder { NAME, ADDED_AT }
+enum class SortOrder { NAME, ADDED_AT, EMOJI, COLOR }
 
 enum class ColorTheme { BLACK, PURPLE, BLUE, GREEN, PINK, ORANGE, TEAL, INDIGO, RED }
 

@@ -58,6 +58,8 @@ fun visibleTodos(todos: List<Todo>, showCompleted: Boolean): List<Todo> =
 fun sortTodos(todos: List<Todo>, sortOrder: SortOrder): List<Todo> = when (sortOrder) {
     SortOrder.NAME -> todos.sortedBy { it.text.lowercase() }
     SortOrder.ADDED_AT -> todos.sortedBy { it.created }
+    SortOrder.EMOJI -> todos.sortedWith(compareBy<Todo> { it.emoji.isBlank() }.thenBy { it.emoji })
+    SortOrder.COLOR -> todos.sortedWith(compareBy<Todo> { it.color != 0 }.thenBy { it.color.toUInt().toLong() })
 }
 
 /** Thin ViewModel orchestrator: holds UI state and delegates auth/sync to managers. */

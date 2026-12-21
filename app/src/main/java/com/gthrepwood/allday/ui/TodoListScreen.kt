@@ -225,7 +225,9 @@ fun TodoListScreen(
                 Column(Modifier.fillMaxWidth()) {
                     listOf(
                         SortOrder.NAME to R.string.sort_name,
-                        SortOrder.ADDED_AT to R.string.sort_added_at
+                        SortOrder.ADDED_AT to R.string.sort_added_at,
+                        SortOrder.EMOJI to R.string.sort_emoji,
+                        SortOrder.COLOR to R.string.sort_color
                     ).forEach { (order, label) ->
                         Row(
                             Modifier
@@ -1005,6 +1007,7 @@ fun EditTodoScreen(
     var colorExpanded by remember { mutableStateOf(false) }
     var showUnsavedDialog by remember { mutableStateOf(false) }
     var showNotesCopiedDialog by remember { mutableStateOf(false) }
+    var showNotesEmptyDialog by remember { mutableStateOf(false) }
 
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -1157,8 +1160,13 @@ fun EditTodoScreen(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = {
+                    val trimmedNotes = notes.trim()
+                    if (trimmedNotes.isEmpty()) {
+                        showNotesEmptyDialog = true
+                        return@IconButton
+                    }
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("", notes))
+                    clipboard.setPrimaryClip(ClipData.newPlainText("", trimmedNotes))
                     showNotesCopiedDialog = true
                 }) {
                     Text("📎", style = MaterialTheme.typography.bodyMedium)
@@ -1253,6 +1261,19 @@ fun EditTodoScreen(
             text = { Text(stringResource(R.string.notes_copied)) },
             confirmButton = {
                 FilledTonalButton(onClick = { showNotesCopiedDialog = false }) {
+                    Text(stringResource(R.string.ok))
+                }
+            }
+        )
+    }
+
+    if (showNotesEmptyDialog) {
+        AlertDialog(
+            onDismissRequest = { showNotesEmptyDialog = false },
+            title = { Text(stringResource(R.string.notes)) },
+            text = { Text(stringResource(R.string.notes_empty)) },
+            confirmButton = {
+                FilledTonalButton(onClick = { showNotesEmptyDialog = false }) {
                     Text(stringResource(R.string.ok))
                 }
             }

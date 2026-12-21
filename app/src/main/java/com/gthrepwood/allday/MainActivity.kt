@@ -19,11 +19,11 @@ class MainActivity : ComponentActivity() {
         const val ACTION_ADD_ITEM = "com.gthrepwood.allday.action.ADD_ITEM"
     }
 
-    private val sharedTextFlow = MutableSharedFlow<String>(extraBufferCapacity = 10)
+    private val sharedContentFlow = MutableSharedFlow<SharedContent>(extraBufferCapacity = 10)
     private val addItemRequestFlow = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
 
-    /** Flow of texts shared into this app from other applications. */
-    val sharedTexts: SharedFlow<String> = sharedTextFlow
+    /** Flow of content shared into this app from other applications. */
+    val sharedContent: SharedFlow<SharedContent> = sharedContentFlow
 
     /** Emits when the launcher shortcut requests the add-item editor. */
     val addItemRequests: SharedFlow<Unit> = addItemRequestFlow
@@ -51,11 +51,19 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE || action == Intent.ACTION_VIEW) {
-            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-                ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
-                ?: intent.data?.toString()
+            val hasNonTextPayload = intent.hasExtra(Intent.EXTRA_STREAM) ||
+                (action == Intent.ACTION_SEND_MULTIPLE && !intent.hasExtra(Intent.EXTRA_TEXT))
+            val text = if (hasNonTextPayload) null else {
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                    ?: if (intent.type?.startsWith("text/") == true) {
+                        intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()
+                    } else null
+                    ?: if (action == Intent.ACTION_VIEW) intent.data?.toString() else null
+            }
             if (!text.isNullOrBlank()) {
-                sharedTextFlow.tryEmit(text)
+                sharedContentFlow.tryEmit(SharedContent.Text(text))
+            } else {
+                sharedContentFlow.tryEmit(SharedContent.Unsupported(intent.type))
             }
         }
     }

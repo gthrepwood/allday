@@ -12,6 +12,8 @@ A Material You 3 todo list for Android (Kotlin + Jetpack Compose).
 - Undo delete: snackbar appears with count, auto-commits after 4 seconds.
 - Connection error dialog: click red dot to see WebSocket error details.
 - **Rich todo editing**: Notes, emoji, and color picker (tap "More" in add/edit dialog).
+- **Flexible sorting**: Sort by name, date added, emoji, or color.
+- **Share and clipboard safeguards**: External short text creates a task; long text becomes a dated `item (MM/dd/yyyy)` task with the content in notes. Empty notes are never copied, and non-text shares show an error.
 - **Categories**: Predefined item lists selectable when adding new todos.
 - **Long-press to edit**, swipe right to cancel editing.
 - **Hidden completed counter**: When "Show completed" is off, shows "(N. completed task)" below the list.
