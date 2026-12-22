@@ -21,6 +21,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+/** Result of replaying one pending local write against the server. */
+data class FailedChange(
+    val id: String,
+    val text: String,
+    val op: String,
+    val error: String
+)
+
 /** Handles two-way sync, deletions, removals, and WebSocket event application. */
 class SyncManager(
     private val repo: TodoRepository,
@@ -31,6 +39,11 @@ class SyncManager(
 ) {
     /** Refresh in-flight flag. */
     val refreshing = MutableStateFlow(false)
+
+    /** IDs successfully synced in the most recent refresh.
+     *  Protected from a subsequent stale merge (e.g. a WS-reconnect-triggered refresh
+     *  that pulls the same pre-replay snapshot and would clobber just-synced state). */
+    private val lastSyncedIds = mutableSetOf<String>()
 
     /** Pending deletions: map of id -> Todo, with undo timer. */
     private val _pendingDeletions = MutableStateFlow<Map<String, Todo>>(emptyMap())
@@ -46,7 +59,14 @@ class SyncManager(
     private val _notAuthorized = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val notAuthorized: SharedFlow<Unit> = _notAuthorized
 
-    /** Syncs the todo list with the server: pushes local changes, pulls fresh items, merges them in. */
+    /** One event listing every failed replay (empty when none). Replayed to new collectors. */
+    private val _syncErrors = MutableSharedFlow<List<FailedChange>>(replay = 1, extraBufferCapacity = 1)
+    val syncErrors: SharedFlow<List<FailedChange>> = _syncErrors
+
+    /** Number of locally-written todos still awaiting successful server replay. */
+    val pendingWrites: kotlinx.coroutines.flow.Flow<Int> = repo.pendingCount
+
+    /** Syncs the todo list with the server: replays pending local writes, pulls server state, merges non-pending items. */
     fun refresh() = scope.launch {
         refreshing.value = true
         try {
@@ -59,21 +79,64 @@ class SyncManager(
             // Send pending deletions to the server first.
             commitDeletions()
 
-            // Pull fresh items from the server first.
+            // Pull fresh items from the server. If it fails, keep local data and return early —
+            // never overwrite pending local changes with nothing.
             val received = runCatching { api.loadTodos(base, token, auth.datastore()) }
                 .onFailure { Log.w(TAG, "refresh: pull failed, keeping local data: ${it.message}") }
                 .getOrNull() ?: return@launch
             Log.d(TAG, "refresh: received ${received.size} items from server")
-            val remoteIds = received.map { it.id }.toSet()
 
-            // Push only local items that do not exist on the server.
-            repo.todos.first().filter { it.id !in remoteIds }.forEach { todo ->
-                runCatching { api.saveTodo(base, token, todo, auth.datastoreKey()) }
+            val remoteMap = received.associateBy { it.id }
+            val datastoreKey = auth.datastoreKey()
+
+            // Replay every pending local write against server state; collect failures.
+            val local = repo.todos.first()
+            val pending = local.filter { it.pending }
+            val pendingIds = pending.map { it.id }.toSet()
+            val failures = mutableListOf<FailedChange>()
+            val syncedIds = mutableSetOf<String>()
+
+            for (todo in pending) {
+                val remote = remoteMap[todo.id]
+                val result = when {
+                    remote == null -> {
+                        // Brand-new local item not yet on the server -> addkey.
+                        api.saveTodo(base, token, todo, datastoreKey)
+                    }
+                    remote.done != todo.done -> {
+                        // Local done differs from server -> toggle via complete/uncomplete.
+                        if (todo.done) api.completeTodo(base, token, todo.id)
+                        else api.uncompleteTodo(base, token, todo.id)
+                    }
+                    else -> {
+                        // Fields match except a local edit -> saveTodo (last-write-wins).
+                        api.saveTodo(base, token, todo, datastoreKey)
+                    }
+                }
+                if (result.success) {
+                    repo.upsert(todo.copy(pending = false))
+                    syncedIds.add(todo.id)
+                } else {
+                    failures.add(FailedChange(todo.id, todo.text, opFor(todo, remote), result.error ?: "Failed"))
+                }
             }
 
-            // Merge server state into local cache.
-            // (Local-only items were just pushed above, so they are kept, not pruned.)
-            repo.merge(received)
+            // Emit all failures as ONE event (empty when none).
+            _syncErrors.tryEmit(failures)
+
+            // Merge server items ONLY for ids that were NOT pending at refresh start
+            // and NOT just synced (including ids synced in a previous refresh call that
+            // this stale `received` snapshot would clobber, e.g. a WS-reconnect-triggered
+            // refresh pulling the same pre-replay data). Also exclude ids pending deletion
+            // so items removed via delete-completed don't reappear from stale server data.
+            val protectedIds = pendingIds + syncedIds + lastSyncedIds + _pendingDeletions.value.keys
+            val toMerge = received.filter { it.id !in protectedIds }
+            repo.merge(toMerge)
+
+            // Remember ids synced this call so a subsequent refresh (e.g. WS reconnect)
+            // doesn't clobber them with this same stale snapshot.
+            lastSyncedIds.clear()
+            lastSyncedIds.addAll(syncedIds)
 
             // Also refresh categories.
             val locale = localeFor(settings.locale)
@@ -86,21 +149,38 @@ class SyncManager(
         }
     }
 
-    /** Sends pending deletions to the server and clears the local pending map. */
+    /** Derives a short replay-op label for a failed change (used in the failure popup). */
+    private fun opFor(todo: Todo, remote: Todo?): String =
+        if (remote == null) "add"
+        else if (remote.done != todo.done) if (todo.done) "complete" else "uncomplete"
+        else "edit"
+
+    /** Sends pending deletions to the server and clears the local pending map.
+     *  Items whose server delete fails stay in the map for retry on next refresh. */
     private suspend fun commitDeletions() {
         val toDelete = _pendingDeletions.value
         if (toDelete.isEmpty()) return
+        val stillPending = mutableMapOf<String, Todo>()
         toDelete.keys.forEach { id ->
             repo.delete(id)
-            auth.apiTarget()?.let { (base, token) -> runCatching { api.deleteTodo(base, token, id) } }
+            val deleted = auth.apiTarget()?.let { (base, token) ->
+                runCatching { api.deleteTodo(base, token, id) }.isSuccess
+            } ?: false
+            if (!deleted) {
+                stillPending[id] = toDelete[id]!!
+            }
         }
-        _pendingDeletions.value = emptyMap()
+        _pendingDeletions.value = stillPending
     }
 
     /** Removes all completed items locally and on the server. */
     fun removeCompleted() = scope.launch {
-        val doneIds = repo.todos.first().filter { it.done }.map { it.id }
+        val doneItems = repo.todos.first().filter { it.done }
+        val doneIds = doneItems.map { it.id }.toSet()
         repo.deleteCompleted()
+        // Track deletions so they're retried on server when back online.
+        val current = _pendingDeletions.value
+        _pendingDeletions.value = current + doneItems.associate { it.id to it }
         auth.apiTarget()?.let { (base, token) ->
             runCatching { doneIds.forEach { api.deleteTodo(base, token, it) } }
         }
@@ -130,7 +210,7 @@ class SyncManager(
         }
     }
 
-    /** Applies an incoming WebSocket change event to the local cache. */
+    /** Applies an incoming WebSocket change event to the local cache, skipping items with pending local writes. */
     fun applyEvent(event: ApiEvent) = scope.launch {
         val ds = auth.datastoreKey()
         if (event.datastore != "todo") return@launch
@@ -157,6 +237,8 @@ class SyncManager(
                     plainText = true
                     Todo(event.id.ifBlank { event.key }, event.datastore, localKey, event.value)
                 }
+                // Don't clobber a locally pending write with a remote change.
+                if (repo.todos.first().find { it.id == todo.id }?.pending == true) return@launch
                 repo.upsert(todo)
                 if (plainText) {
                     auth.apiTarget()?.let { (base, token) ->

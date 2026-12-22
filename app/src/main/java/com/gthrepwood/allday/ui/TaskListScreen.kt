@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,12 +85,11 @@ fun TaskListScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
-        viewModel.auth.fetchLists()?.let { fetched ->
+        runCatching { viewModel.auth.fetchLists()?.let { fetched ->
             // A newly added empty list may not exist on the server until its first item is saved.
             lists = (fetched + settings.list).distinct()
-        }
+        }         }.onFailure { Log.w("TaskListScreen", "fetchLists failed offline: ${it.message}") }
     }
-
     Scaffold(
         topBar = {
             TopAppBar(

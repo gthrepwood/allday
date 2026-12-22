@@ -2,8 +2,6 @@ package com.gthrepwood.allday
 
 import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.Todo
-import java.util.Date
-import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -17,7 +15,7 @@ class SharedContentAndSortTest {
             Todo("3", text = "b", emoji = "😀")
         )
 
-        assertEquals(listOf("2", "1", "3"), sortTodos(todos, SortOrder.EMOJI).map { it.id })
+        assertEquals(listOf("2", "1", "3"), sortTodos(todos, SortOrder.EMOJI, ascending = true).map { it.id })
     }
 
     @Test
@@ -32,16 +30,38 @@ class SharedContentAndSortTest {
     }
 
     @Test
+    fun sortByName_descending() {
+        val todos = listOf(
+            Todo("1", text = "b"),
+            Todo("2", text = "a"),
+            Todo("3", text = "c")
+        )
+
+        assertEquals(listOf("3", "1", "2"), sortTodos(todos, SortOrder.NAME, ascending = false).map { it.id })
+    }
+
+    @Test
+    fun sortByAddedAt_descending() {
+        val todos = listOf(
+            Todo("1", text = "a", created = 0),
+            Todo("2", text = "b", created = 1000),
+            Todo("3", text = "c", created = 500)
+        )
+
+        assertEquals(listOf("2", "3", "1"), sortTodos(todos, SortOrder.ADDED_AT, ascending = false).map { it.id })
+    }
+
+    @Test
     fun shortSharedText_becomesTaskText() {
         assertEquals(SharedTodo("Read this"), sharedTextToTodo("  Read this  "))
     }
 
     @Test
-    fun longSharedText_becomesNoteWithDatedItemTitle() {
+    fun longSharedText_becomesNoteWithPreviewTitle() {
         val longText = "x".repeat(LONG_SHARED_TEXT_LENGTH + 1)
-        val result = sharedTextToTodo(longText, Date(0), Locale.US)
+        val result = sharedTextToTodo(longText)
 
-        assertEquals("item (01/01/1970)", result?.text)
+        assertEquals(longText.take(SHARED_TEXT_PREVIEW_LENGTH), result?.text)
         assertEquals(longText, result?.notes)
     }
 

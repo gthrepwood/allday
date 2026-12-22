@@ -107,6 +107,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gthrepwood.allday.R
 import com.gthrepwood.allday.TodoUiState
+import com.gthrepwood.allday.FailedChange
 import com.gthrepwood.allday.TodoViewModel
 import com.gthrepwood.allday.data.Json
 import com.gthrepwood.allday.data.Settings
@@ -114,6 +115,7 @@ import com.gthrepwood.allday.data.SortOrder
 import com.gthrepwood.allday.data.Todo
 import com.gthrepwood.allday.data.TodoCategory
 import kotlinx.coroutines.launch
+import android.util.Log
 import java.util.regex.Pattern
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -153,6 +155,8 @@ fun TodoListScreen(
     val connectionStatus by viewModel.connectionStatus.collectAsStateWithLifecycle()
     val connectedHost by viewModel.connectedHost.collectAsStateWithLifecycle()
     val connectedIpVersion by viewModel.connectedIpVersion.collectAsStateWithLifecycle()
+    val connectedSince by viewModel.connectedSince.collectAsStateWithLifecycle()
+    val syncErrors by viewModel.syncErrors.collectAsStateWithLifecycle(initialValue = emptyList())
 
     LaunchedEffect(openAddItem) {
         if (openAddItem) {
@@ -168,16 +172,16 @@ fun TodoListScreen(
     var selectListPicked by remember { mutableStateOf(settings.list) }
 
     LaunchedEffect(Unit) {
-        viewModel.auth.fetchLists()?.let { fetched ->
+        runCatching { viewModel.auth.fetchLists()?.let { fetched ->
             lists = (fetched + settings.list).distinct()
             viewModel.refresh()
-        }
+        } }.onFailure { Log.w("TodoListScreen", "fetchLists failed offline: ${it.message}") }
     }
 
     LaunchedEffect(settings.list) {
-        viewModel.auth.fetchLists()?.let { fetched ->
+        runCatching { viewModel.auth.fetchLists()?.let { fetched ->
             lists = (fetched + settings.list).distinct()
-        }
+        } }.onFailure { Log.w("TodoListScreen", "fetchLists failed offline: ${it.message}") }
         viewModel.refresh()
     }
 
@@ -223,29 +227,47 @@ fun TodoListScreen(
             title = { Text(stringResource(R.string.menu_sort_by)) },
             text = {
                 Column(Modifier.fillMaxWidth()) {
+                    val ctx = LocalContext.current
+                    Text(
+                        text = "${sortLabel(ctx, settings.sortOrder)} ${if (settings.sortAscending) "↑" else "↓"}",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
                     listOf(
                         SortOrder.NAME to R.string.sort_name,
                         SortOrder.ADDED_AT to R.string.sort_added_at,
                         SortOrder.EMOJI to R.string.sort_emoji,
                         SortOrder.COLOR to R.string.sort_color
                     ).forEach { (order, label) ->
+                        val isCurrent = settings.sortOrder == order
+                        val arrow = if (isCurrent) if (settings.sortAscending) " ↑" else " ↓" else ""
                         Row(
                             Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    onUpdateSettings { it.copy(sortOrder = order) }
+                                    val next = if (isCurrent) {
+                                        settings.copy(sortAscending = !settings.sortAscending)
+                                    } else {
+                                        settings.copy(sortOrder = order, sortAscending = true)
+                                    }
+                                    onUpdateSettings { next }
                                     showSortDialog = false
                                 },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
-                                selected = settings.sortOrder == order,
+                                selected = isCurrent,
                                 onClick = {
-                                    onUpdateSettings { it.copy(sortOrder = order) }
+                                    val next = if (isCurrent) {
+                                        settings.copy(sortAscending = !settings.sortAscending)
+                                    } else {
+                                        settings.copy(sortOrder = order, sortAscending = true)
+                                    }
+                                    onUpdateSettings { next }
                                     showSortDialog = false
                                 }
                             )
-                            Text(stringResource(label))
+                            Text(text = stringResource(label) + arrow)
                         }
                     }
                 }
@@ -264,22 +286,32 @@ fun TodoListScreen(
                     Box(
                         modifier = Modifier.clickable(enabled = isAuthorized) {
                             scope.launch {
-                                viewModel.auth.fetchLists()?.let { fetched ->
+                                runCatching { viewModel.auth.fetchLists()?.let { fetched ->
                                     lists = fetched
                                     if (fetched.isNotEmpty()) {
                                         showSelectListDialog = true
                                     }
-                                }
+                                } }.onFailure { Log.w("TodoListScreen", "fetchLists failed offline: ${it.message}") }
                             }
                         }
                     ) {
-                        Text(
-                            text = if (settings.list.contains("/")) {
-                                val parts = settings.list.split("/")
-                                "${parts[1]} (${parts[0]})"
-                            } else settings.list,
-                            style = MaterialTheme.typography.titleLarge
-                        )
+                        val ctx = LocalContext.current
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = if (settings.list.contains("/")) {
+                                    val parts = settings.list.split("/")
+                                    "${parts[1]} (${parts[0]})"
+                                } else settings.list,
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Text(
+                                text = "${sortLabel(ctx, settings.sortOrder)} ${if (settings.sortAscending) "↑" else "↓"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
@@ -326,7 +358,7 @@ fun TodoListScreen(
                             )
                         }
                     }
-                    ConnectionDot(state.connected, state.wsError)
+                    ConnectionDot(state.connected, state.wsError, state.pendingCount, connectedSince, connectedHost, syncErrors)
                 }
             )
         },
@@ -899,6 +931,13 @@ private fun AddCategoryDropdown(
     }
 }
 
+private fun sortLabel(context: Context, sortOrder: SortOrder): String = when (sortOrder) {
+    SortOrder.NAME -> context.getString(R.string.sort_name)
+    SortOrder.ADDED_AT -> context.getString(R.string.sort_added_at)
+    SortOrder.EMOJI -> context.getString(R.string.sort_emoji)
+    SortOrder.COLOR -> context.getString(R.string.sort_color)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TodoRow(todo: Todo, settings: Settings, categories: List<TodoCategory>, onToggle: (Todo) -> Unit, onEdit: (Todo, String, String, String, Int) -> Unit, onDelete: (String) -> Unit, isPendingDeletion: Boolean, onEditNavigate: (String) -> Unit, startInEdit: Boolean = false) {
@@ -963,7 +1002,7 @@ private fun TodoRow(todo: Todo, settings: Settings, categories: List<TodoCategor
 }
 
 @Composable
-private fun ConnectionDot(connected: Boolean, error: String?) {
+private fun ConnectionDot(connected: Boolean, error: String?, pendingCount: Int, connectedSince: Long?, connectedHost: String?, syncErrors: List<FailedChange>) {
     val color = if (connected) Color(0xFF4CAF50) else Color(0xFFF44336)
     val desc = stringResource(if (connected) R.string.connected else R.string.disconnected)
     var showDialog by remember { mutableStateOf(false) }
@@ -974,20 +1013,68 @@ private fun ConnectionDot(connected: Boolean, error: String?) {
             .clip(CircleShape)
             .background(color)
             .semantics { contentDescription = desc }
-            .clickable(enabled = !connected && error != null) { showDialog = true }
+            .clickable(enabled = connected || (!connected && (pendingCount > 0 || syncErrors.isNotEmpty()))) { showDialog = true }
     )
-    if (showDialog && !connected && error != null) {
-        AlertDialog(
-            onDismissRequest = { showDialog = false },
-            confirmButton = {
-                FilledTonalButton(onClick = { showDialog = false }) {
-                    Text(stringResource(R.string.ok))
+    if (showDialog) {
+        if (connected) {
+            val secs = connectedSince?.let { ((System.currentTimeMillis() - it) / 1000.0).toInt() } ?: 0
+            val server = connectedHost ?: wsUrlFromSettings(LocalContext.current)
+            AlertDialog(
+                onDismissRequest = { showDialog = false },
+                confirmButton = {
+                    FilledTonalButton(onClick = { showDialog = false }) {
+                        Text(stringResource(R.string.ok))
+                    }
+                },
+                title = { Text(stringResource(R.string.connected_to_title)) },
+                text = {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(text = stringResource(R.string.connected_for, secs), style = MaterialTheme.typography.bodyMedium)
+                        Text(text = server, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
-            },
-            title = { Text(stringResource(R.string.connection_error)) },
-            text = { Text(error) }
-        )
+            )
+        } else {
+            val hasPending = pendingCount > 0
+            val hasErrors = syncErrors.isNotEmpty()
+            AlertDialog(
+                onDismissRequest = { showDialog = false },
+                confirmButton = {
+                    FilledTonalButton(onClick = { showDialog = false }) {
+                        Text(stringResource(R.string.ok))
+                    }
+                },
+                title = { Text(if (hasErrors) stringResource(R.string.sync_errors_title) else stringResource(R.string.pending_operations_title)) },
+                text = {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (hasPending) {
+                            Text(
+                                text = stringResource(R.string.pending_changes, pendingCount),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        if (hasErrors) {
+                            val errorText = syncErrors.joinToString("\n") { fc ->
+                                "${fc.op}: ${fc.text} — ${fc.error}"
+                            }
+                            Text(
+                                text = errorText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            )
+        }
     }
+}
+
+private fun wsUrlFromSettings(context: android.content.Context): String = try {
+    val prefs = context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+    prefs.getString("wsUrl", "unknown server") ?: "unknown server"
+} catch (e: Exception) {
+    "unknown server"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

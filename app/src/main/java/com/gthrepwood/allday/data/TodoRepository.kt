@@ -2,12 +2,16 @@ package com.gthrepwood.allday.data
 
 import android.content.Context
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /** Thin data boundary over the Room DAO. */
 class TodoRepository(context: Context) {
     private val dao = AppDatabase.get(context).todoDao()
 
     val todos: Flow<List<Todo>> = dao.observeAll()
+
+    /** Number of locally-written todos still awaiting successful server replay. */
+    val pendingCount: Flow<Int> = todos.map { it.count { it.pending } }
 
     suspend fun upsert(todo: Todo) = dao.upsert(todo)
 

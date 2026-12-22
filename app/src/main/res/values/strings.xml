@@ -142,4 +142,9 @@
     <string name="menu_sort_by">Sort by</string>
     <string name="menu_send_copy">Send a copy</string>
     <string name="shortcut_add_item">Add Item</string>
+    <string name="pending_operations_title">Pending operations</string>
+    <string name="sync_errors_title">Sync errors</string>
+    <string name="pending_changes">%1$d pending change(s) waiting to sync</string>
+    <string name="connected_to_title">Connected to</string>
+    <string name="connected_for">Connected for %1$d seconds</string>
 </resources>

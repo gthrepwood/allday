@@ -97,4 +97,15 @@ class TodoViewModelTest {
         assertEquals("Feladat", todo.text)
         assertFalse(todo.done)
     }
+
+    @Test
+    fun add_whenOffline_marksPending() = runBlocking {
+        // No credentials configured -> apiTarget() is null -> add stays local, pending=true, no API call.
+        viewModel.add("Offline item")
+        val state = viewModel.state.first { it.todos.isNotEmpty() }
+        val todo = state.todos.single()
+        assertEquals("Offline item", todo.text)
+        assertTrue(todo.pending)
+        assertEquals(1, state.pendingCount)
+    }
 }

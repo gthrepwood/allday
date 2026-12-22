@@ -274,6 +274,46 @@ class ApiCollectionClient {
             }
         }
 
+    /** Completes a todo via POST /complete. Returns SaveResult. */
+    suspend fun completeTodo(base: String, token: String, id: String): SaveResult =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("datastore", DATASTORE).put("id", id).toString()
+            val request = Request.Builder()
+                .url("$base/complete")
+                .header("Authorization", "Bearer $token")
+                .post(body.toRequestBody(json))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string()
+                if (!response.isSuccessful) {
+                    android.util.Log.w(TAG, "completeTodo failed: HTTP ${response.code} ${text ?: ""}")
+                    SaveResult(false, text?.takeIf { it.isNotBlank() } ?: "HTTP ${response.code}")
+                } else {
+                    SaveResult(true)
+                }
+            }
+        }
+
+    /** Uncompletes a todo via POST /uncomplete. Returns SaveResult. */
+    suspend fun uncompleteTodo(base: String, token: String, id: String): SaveResult =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("datastore", DATASTORE).put("id", id).toString()
+            val request = Request.Builder()
+                .url("$base/uncomplete")
+                .header("Authorization", "Bearer $token")
+                .post(body.toRequestBody(json))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string()
+                if (!response.isSuccessful) {
+                    android.util.Log.w(TAG, "uncompleteTodo failed: HTTP ${response.code} ${text ?: ""}")
+                    SaveResult(false, text?.takeIf { it.isNotBlank() } ?: "HTTP ${response.code}")
+                } else {
+                    SaveResult(true)
+                }
+        }
+    }
+
     /** Renames a list/key via POST /rename. Returns SaveResult. */
     suspend fun renameList(base: String, token: String, oldKey: String, newKey: String): SaveResult =
         withContext(Dispatchers.IO) {

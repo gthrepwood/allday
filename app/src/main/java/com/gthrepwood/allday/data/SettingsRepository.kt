@@ -21,6 +21,7 @@ data class Settings(
     val list: String = "list",
     val showCompleted: Boolean = true,
     val sortOrder: SortOrder = SortOrder.ADDED_AT,
+    val sortAscending: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val colorTheme: ColorTheme = ColorTheme.PURPLE,
     val locale: LocaleMode = LocaleMode.DEVICE_DEFAULT,
@@ -48,6 +49,7 @@ class SettingsRepository(context: Context) {
             .put("list", s.list)
             .put("showCompleted", s.showCompleted)
             .put("sortOrder", s.sortOrder.name)
+            .put("sortAscending", s.sortAscending)
             .put("theme", s.theme.name)
             .put("colorTheme", s.colorTheme.name)
             .put("locale", s.locale.name)
@@ -66,6 +68,7 @@ class SettingsRepository(context: Context) {
             showCompleted = o.optBoolean("showCompleted", true),
             sortOrder = runCatching { SortOrder.valueOf(o.optString("sortOrder", "ADDED_AT")) }
                 .getOrDefault(SortOrder.ADDED_AT),
+            sortAscending = o.optBoolean("sortAscending", true),
             theme = runCatching { ThemeMode.valueOf(o.optString("theme", "SYSTEM")) }
                 .getOrDefault(ThemeMode.SYSTEM),
             colorTheme = runCatching { ColorTheme.valueOf(o.optString("colorTheme", "PURPLE")) }
@@ -95,6 +98,7 @@ class SettingsRepository(context: Context) {
             showCompleted = defaults?.optBoolean("showCompleted", true) ?: true,
             sortOrder = runCatching { SortOrder.valueOf(defaults?.optString("sortOrder", "ADDED_AT") ?: "ADDED_AT") }
                 .getOrDefault(SortOrder.ADDED_AT),
+            sortAscending = defaults?.optBoolean("sortAscending", true) ?: true,
             theme = runCatching { ThemeMode.valueOf(defaults?.optString("theme", "SYSTEM") ?: "SYSTEM") }
                 .getOrDefault(ThemeMode.SYSTEM),
             locale = runCatching { LocaleMode.valueOf(defaults?.optString("locale", "DEVICE_DEFAULT") ?: "DEVICE_DEFAULT") }
@@ -130,8 +134,9 @@ class SettingsRepository(context: Context) {
             .putString(KEY_LOGIN, updated.loginName)
             .putString(KEY_PASSWORD, updated.password)
             .putString(KEY_LIST, updated.list)
-            .putBoolean(KEY_SHOW, updated.showCompleted)
-            .putString(KEY_SORT, updated.sortOrder.name)
+        .putBoolean(KEY_SHOW, updated.showCompleted)
+        .putString(KEY_SORT, updated.sortOrder.name)
+        .putBoolean(KEY_SORT_ASC, updated.sortAscending)
             .putString(KEY_THEME, updated.theme.name)
             .putString(KEY_COLOR_THEME, updated.colorTheme.name)
             .putString(KEY_LOCALE, updated.locale.name)
@@ -203,6 +208,7 @@ private fun load(): Settings {
             showCompleted = o.optBoolean("showCompleted", true),
             sortOrder = runCatching { SortOrder.valueOf(o.optString("sortOrder", "ADDED_AT")) }
                 .getOrDefault(SortOrder.ADDED_AT),
+            sortAscending = o.optBoolean("sortAscending", true),
             theme = runCatching { ThemeMode.valueOf(o.optString("theme", "SYSTEM")) }
                 .getOrDefault(ThemeMode.SYSTEM),
             colorTheme = runCatching { ColorTheme.valueOf(o.optString("colorTheme", "PURPLE")) }
@@ -222,6 +228,7 @@ private fun load(): Settings {
         private const val KEY_LIST = "list"
         private const val KEY_SHOW = "show_completed"
         private const val KEY_SORT = "sort_order"
+        private const val KEY_SORT_ASC = "sort_ascending"
         private const val KEY_THEME = "theme"
         private const val KEY_COLOR_THEME = "color_theme"
         private const val KEY_LOCALE = "locale"

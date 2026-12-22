@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_ADD_ITEM = "com.gthrepwood.allday.action.ADD_ITEM"
     }
 
-    private val sharedContentFlow = MutableSharedFlow<SharedContent>(extraBufferCapacity = 10)
+    private val sharedContentFlow = MutableSharedFlow<SharedContent>(replay = 1, extraBufferCapacity = 10)
     private val addItemRequestFlow = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
 
     /** Flow of content shared into this app from other applications. */

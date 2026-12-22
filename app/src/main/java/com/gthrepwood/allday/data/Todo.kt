@@ -13,5 +13,6 @@ data class Todo(
     val created: Long = System.currentTimeMillis(),
     val notes: String = "",
     val emoji: String = "",
-    val color: Int = 0
+    val color: Int = 0,
+    val pending: Boolean = false
 )

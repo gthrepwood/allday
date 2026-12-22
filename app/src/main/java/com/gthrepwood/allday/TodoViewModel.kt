@@ -42,7 +42,8 @@ data class TodoUiState(
     val showCompleted: Boolean = true,
     val connected: Boolean = false,
     val refreshing: Boolean = false,
-    val wsError: String? = null
+    val wsError: String? = null,
+    val pendingCount: Int = 0
 )
 
 data class Credentials(
@@ -55,11 +56,14 @@ data class Credentials(
 fun visibleTodos(todos: List<Todo>, showCompleted: Boolean): List<Todo> =
     if (showCompleted) todos else todos.filter { !it.done }
 
-fun sortTodos(todos: List<Todo>, sortOrder: SortOrder): List<Todo> = when (sortOrder) {
-    SortOrder.NAME -> todos.sortedBy { it.text.lowercase() }
-    SortOrder.ADDED_AT -> todos.sortedBy { it.created }
-    SortOrder.EMOJI -> todos.sortedWith(compareBy<Todo> { it.emoji.isBlank() }.thenBy { it.emoji })
-    SortOrder.COLOR -> todos.sortedWith(compareBy<Todo> { it.color != 0 }.thenBy { it.color.toUInt().toLong() })
+fun sortTodos(todos: List<Todo>, sortOrder: SortOrder, ascending: Boolean = true): List<Todo> {
+    val sorted = when (sortOrder) {
+        SortOrder.NAME -> todos.sortedBy { it.text.lowercase() }
+        SortOrder.ADDED_AT -> todos.sortedBy { it.created }
+        SortOrder.EMOJI -> todos.sortedWith(compareBy<Todo> { it.emoji.isBlank() }.thenBy { it.emoji })
+        SortOrder.COLOR -> todos.sortedWith(compareBy<Todo> { it.color != 0 }.thenBy { it.color.toUInt().toLong() })
+    }
+    return if (ascending) sorted else sorted.reversed()
 }
 
 /** Thin ViewModel orchestrator: holds UI state and delegates auth/sync to managers. */
@@ -76,19 +80,21 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     val state: StateFlow<TodoUiState> =
         combine(
             repo.todos,
-            settingsRepo.settings.map { it.showCompleted to it.sortOrder },
+            settingsRepo.settings.map { it.showCompleted to it.sortOrder to it.sortAscending },
             ws.connected,
             ws.error,
             sync.refreshing
-        ) { todos, sortShowCompleted, connected, wsError, isRefreshing ->
-            val (showCompleted, sortOrder) = sortShowCompleted
+        ) { todos, sortShowCompletedAsc, connected, wsError, isRefreshing ->
+            val (showCompletedAsc, ascending) = sortShowCompletedAsc
+            val (showCompleted, sortOrder) = showCompletedAsc
             TodoUiState(
                 todos = todos,
-                visible = sortTodos(visibleTodos(todos, showCompleted), sortOrder),
+                visible = sortTodos(visibleTodos(todos, showCompleted), sortOrder, ascending),
                 showCompleted = showCompleted,
                 connected = connected,
                 refreshing = isRefreshing,
-                wsError = wsError
+                wsError = wsError,
+                pendingCount = todos.count { it.pending }
             )
         }.distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodoUiState())
@@ -111,6 +117,10 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Time (ms) when the current connection attempt started, or null if none. */
     private val _connectionStartTime = MutableStateFlow<Long?>(null)
     val connectionStartTime: StateFlow<Long?> = _connectionStartTime
+
+    /** Time (ms) when the current WebSocket connection was established, or null if disconnected. */
+    private val _connectedSince = MutableStateFlow<Long?>(null)
+    val connectedSince: StateFlow<Long?> = _connectedSince
 
     /** Hostname of the currently connected server. */
     private val _connectedHost = MutableStateFlow<String?>(null)
@@ -140,6 +150,9 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _notAuthorized = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val notAuthorized: SharedFlow<Unit> = _notAuthorized
 
+    /** All replay failures from the last sync, emitted as ONE list (empty when none). */
+    val syncErrors: SharedFlow<List<FailedChange>> = sync.syncErrors
+
     /** Incoming WebSocket change events, surfaced so the UI can show a popup. */
     val wsEvents: SharedFlow<ApiEvent> = ws.events
 
@@ -162,10 +175,25 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
             .launchIn(viewModelScope)
 
         // Re-authenticate whenever settings (credentials) change.
+        // When switching server, user, or connect method, do NOT copy the old list items/lists
+        // over to the new account — start with a clean local cache.
+        var lastCreds = Credentials("", "", "", "")
         settingsRepo.settings
             .map { Credentials(it.wsUrl, it.loginName, it.password, it.googleIdToken) }
             .distinctUntilChanged()
-            .onEach { creds -> viewModelScope.launch { auth.authenticate(creds) } }
+            .onEach { creds ->
+                viewModelScope.launch {
+                    val changedServerOrUser = creds.url != lastCreds.url
+                        || creds.login != lastCreds.login
+                        || (creds.googleIdToken.isNotBlank()) != (lastCreds.googleIdToken.isNotBlank())
+                    if (changedServerOrUser) {
+                        Log.d(TAG, "credentials changed (server/user/method), clearing local list")
+                        repo.replaceAll(emptyList())
+                    }
+                    lastCreds = creds
+                    auth.authenticate(creds)
+                }
+            }
             .launchIn(viewModelScope)
 
         // When the WebSocket is rejected as unauthorized, re-authenticate and reconnect.
@@ -220,15 +248,19 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
             if (connected) {
                 _retryCount.value = 0
                 _connectionStartTime.value = null
+                _connectedSince.value = System.currentTimeMillis()
                 val host = _connectedHost.value
                 val ip = ws.connectedIpVersion.value
                 _connectionStatus.value = if (host != null) "Connected! ($host, $ip)" else "connected ($ip)"
+                // Auto-replay pending local writes when the socket (re)connects and we're authorized.
+                if (auth.isAuthorized.value) sync.refresh()
                 // Clear status after 20 seconds
                 viewModelScope.launch {
                     kotlinx.coroutines.delay(20000)
                     if (_connectionStatus.value?.startsWith("Connected!") == true || _connectionStatus.value?.startsWith("connected (") == true) _connectionStatus.value = null
                 }
             } else if (_connectionStatus.value == null) {
+                _connectedSince.value = null
                 _connectionStartTime.value = System.currentTimeMillis()
                 val ip = ws.connectedIpVersion.value
                 _connectionStatus.value = if (ip != null) "connecting... 0.0s / ${CONNECT_TIMEOUT_MS / 1000}s ($ip)" else "connecting... 0.0s / ${CONNECT_TIMEOUT_MS / 1000}s"
@@ -333,38 +365,53 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
                 toggle(existing)
                 return@launch
             }
-            val todo = Todo(UUID.randomUUID().toString(), "todo", auth.datastore(), trimmed, false, System.currentTimeMillis(), notes, emoji, color)
+            val todo = Todo(UUID.randomUUID().toString(), "todo", auth.datastore(), trimmed, false, System.currentTimeMillis(), notes, emoji, color, pending = true)
             Log.d(TAG, "Adding todo: $todo")
-            val target = auth.apiTarget()
-            if (target != null) {
-                val (base, token) = target
+            repo.upsert(todo)
+            auth.apiTarget()?.let { (base, token) ->
                 val result = runCatching { api.saveTodo(base, token, todo, auth.datastoreKey()) }
                     .getOrElse { ApiCollectionClient.SaveResult(false, it.message) }
-                if (!result.success) {
+                if (result.success) {
+                    repo.upsert(todo.copy(pending = false))
+                } else {
                     Log.w(TAG, "add failed: ${result.error}")
-                    _addError.emit(result.error ?: "Failed to add item")
-                    return@launch
+                    // Stays pending=true; queued for next replay. No immediate per-item popup.
                 }
             }
-            repo.upsert(todo)
         }
     }
 
     fun toggle(todo: Todo) {
-        val updated = todo.copy(done = !todo.done)
+        val updated = todo.copy(done = !todo.done, pending = true)
         viewModelScope.launch {
             repo.upsert(updated)
-            auth.apiTarget()?.let { (base, token) -> runCatching { api.saveTodo(base, token, updated, auth.datastoreKey()) } }
+            auth.apiTarget()?.let { (base, token) ->
+                val result = runCatching {
+                    if (updated.done) api.completeTodo(base, token, updated.id)
+                    else api.uncompleteTodo(base, token, updated.id)
+                }.getOrElse { ApiCollectionClient.SaveResult(false, it.message) }
+                if (result.success) {
+                    repo.upsert(updated.copy(pending = false))
+                }
+                // Stays pending=true on failure; queued for next replay. No immediate popup.
+            }
         }
     }
 
     fun edit(todo: Todo, text: String, notes: String = "", emoji: String = "", color: Int = 0) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val updated = todo.copy(text = trimmed, notes = notes, emoji = emoji, color = color)
+        val updated = todo.copy(text = trimmed, notes = notes, emoji = emoji, color = color, pending = true)
         viewModelScope.launch {
             repo.upsert(updated)
-            auth.apiTarget()?.let { (base, token) -> runCatching { api.saveTodo(base, token, updated, auth.datastoreKey()) } }
+            auth.apiTarget()?.let { (base, token) ->
+                val result = runCatching { api.saveTodo(base, token, updated, auth.datastoreKey()) }
+                    .getOrElse { ApiCollectionClient.SaveResult(false, it.message) }
+                if (result.success) {
+                    repo.upsert(updated.copy(pending = false))
+                }
+                // Stays pending=true on failure; queued for next replay. No immediate popup.
+            }
         }
     }
 
