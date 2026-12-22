@@ -87,14 +87,18 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         ) { todos, sortShowCompletedAsc, connected, wsError, isRefreshing ->
             val (showCompletedAsc, ascending) = sortShowCompletedAsc
             val (showCompleted, sortOrder) = showCompletedAsc
+            // Always show exactly ONE list: the current settings.list key. This also
+            // guards against stale Room rows from a previous list that weren't cleared.
+            val currentList = auth.datastore()
+            val listTodos = todos.filter { it.key == currentList }
             TodoUiState(
-                todos = todos,
-                visible = sortTodos(visibleTodos(todos, showCompleted), sortOrder, ascending),
+                todos = listTodos,
+                visible = sortTodos(visibleTodos(listTodos, showCompleted), sortOrder, ascending),
                 showCompleted = showCompleted,
                 connected = connected,
                 refreshing = isRefreshing,
                 wsError = wsError,
-                pendingCount = todos.count { it.pending }
+                pendingCount = listTodos.count { it.pending }
             )
         }.distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodoUiState())
@@ -333,12 +337,16 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Reloads the full todo list from the server (pull-to-refresh). */
+    /** Reloads the full todo list from the server (pull-to-refresh).
+     *  Keeps the WebSocket connection if already connected — only replays pending
+     *  writes and pulls fresh data, without tearing down the socket. */
     fun refresh() {
         val settings = settingsRepo.settings.value
         if (settings.wsUrl.isNotBlank() && auth.barrierToken.value.isNotBlank()) {
             val url = apiCollectionWsUrl(settings.wsUrl, auth.barrierToken.value)
-            url?.let { startConnecting(it) }
+            if (url != null && !ws.connected.value) {
+                startConnecting(url)
+            }
         }
         sync.refresh()
     }
